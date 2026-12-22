@@ -1,0 +1,41 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace Necro.EditorTools
+{
+    /// <summary>
+    /// Builds a Windows .exe. From the editor: Necromancer > Build Windows .exe.
+    /// From the command line:
+    ///   Unity.exe -batchmode -quit -projectPath &lt;project&gt; -executeMethod Necro.EditorTools.NecroBuild.BuildWindows
+    /// Output: Builds/Windows/Necromancer.exe
+    /// </summary>
+    public static class NecroBuild
+    {
+        [MenuItem("Necromancer/Build Windows .exe")]
+        public static void BuildWindows()
+        {
+            NecroSceneSetup.EnsureSceneExists();
+            PlayerSettings.productName = "Necromancer";
+            PlayerSettings.companyName = "Ethan";
+            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            PlayerSettings.defaultScreenWidth = 1600;
+            PlayerSettings.defaultScreenHeight = 900;
+            PlayerSettings.resizableWindow = true;
+
+            string outDir = Path.Combine("Builds", "Windows");
+            Directory.CreateDirectory(outDir);
+            var opts = new BuildPlayerOptions
+            {
+                scenes = new[] { NecroSceneSetup.ScenePath },
+                locationPathName = Path.Combine(outDir, "Necromancer.exe"),
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.None,
+            };
+            var report = BuildPipeline.BuildPlayer(opts);
+            Debug.Log("Necromancer build result: " + report.summary.result + " -> " + Path.GetFullPath(opts.locationPathName));
+            if (Application.isBatchMode && report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                EditorApplication.Exit(1);
+        }
+    }
+}
