@@ -70,10 +70,24 @@ namespace Necro
             button.normal.textColor = Bone;
             button.hover.textColor = Color.white;
             button.active.textColor = Color.white;
+
+            // Imported GUI skin (Bloodlines UI), 9-sliced; the flat colours above stay as the fallback.
+            var A = NecroAssets.I;
+            bool skinned = A != null && A.uiButton != null;
+            var border = skinned ? new RectOffset(A.uiBorder, A.uiBorder, A.uiBorder, A.uiBorder) : null;
+            if (skinned)
+            {
+                button.normal.background = A.uiButton;
+                button.hover.background = Or(A.uiButtonHover, texButtonHover);
+                button.active.background = Or(A.uiButtonActive, texButtonHover);
+                button.focused.background = A.uiButton;
+                button.border = border;
+                button.padding = new RectOffset(7, 7, 5, 5); // keep labels on one line in narrow buttons (the frame art is thinner than the 9-slice border)
+            }
             bigButton = new GUIStyle(button) { fontSize = 22, fontStyle = FontStyle.Bold };
             tabOff = new GUIStyle(button) { fontSize = 14 };
             tabOn = new GUIStyle(tabOff);
-            tabOn.normal.background = texButtonHover;
+            tabOn.normal.background = skinned ? Or(A.uiButtonOn, texButtonHover) : texButtonHover;
             tabOn.normal.textColor = Gold;
 
             box = new GUIStyle(GUI.skin.box) { padding = new RectOffset(10, 10, 8, 8), richText = true, alignment = TextAnchor.UpperLeft, wordWrap = true, fontSize = 15 };
@@ -81,7 +95,29 @@ namespace Necro
             box.normal.textColor = Bone;
             panel = new GUIStyle(box);
             panel.normal.background = texPanel;
+
+            if (skinned)
+            {
+                if (A.uiBox != null) { box.normal.background = A.uiBox; box.border = border; box.padding = new RectOffset(14, 14, 10, 10); }
+                if (A.uiPanel != null) { panel.normal.background = A.uiPanel; panel.border = new RectOffset(10, 10, 10, 10); }
+            }
+            if (A != null && A.uiFont != null)
+            {
+                h1.font = A.uiFont;
+                h2.font = A.uiFont;
+                bigButton.font = A.uiFont;
+                bigButton.fontStyle = FontStyle.Normal;
+                bigButton.fontSize = 20;
+            }
+            if (A != null && (A.uiTitleFont != null || A.uiFont != null))
+            {
+                title.font = A.uiTitleFont != null ? A.uiTitleFont : A.uiFont;
+                title.fontStyle = FontStyle.Normal;
+                title.fontSize = 78;
+            }
         }
+
+        static Texture2D Or(Texture2D a, Texture2D b) => a != null ? a : b;
 
         void Toast(string msg)
         {
@@ -111,15 +147,26 @@ namespace Necro
             H = Screen.height / scale;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1));
 
-            switch (gm.screen)
+            // A mouse-up that some control consumed is a button press (or slider release): play the click.
+            // finally, because many buttons end the GUI pass early with ExitGUI.
+            bool mouseUp = Event.current.type == EventType.MouseUp;
+            try
             {
-                case GameScreen.Menu: DrawMenu(); break;
-                case GameScreen.Map: DrawTopBar(); DrawMap(); break;
-                case GameScreen.Battle: DrawBattle(); break;
-                case GameScreen.Scavenge: DrawTopBar(); DrawScavenge(); break;
-                case GameScreen.Event: DrawTopBar(); DrawEvent(); break;
-                case GameScreen.Workbench: DrawTopBar(); DrawWorkbench(); break;
-                case GameScreen.GameOver: DrawGameOver(); break;
+                switch (gm.screen)
+                {
+                    case GameScreen.Menu: DrawMenu(); break;
+                    case GameScreen.Map: DrawTopBar(); DrawMap(); break;
+                    case GameScreen.Battle: DrawBattle(); break;
+                    case GameScreen.Scavenge: DrawTopBar(); DrawScavenge(); break;
+                    case GameScreen.Event: DrawTopBar(); DrawEvent(); break;
+                    case GameScreen.Workbench: DrawTopBar(); DrawWorkbench(); break;
+                    case GameScreen.GameOver: DrawGameOver(); break;
+                }
+            }
+            finally
+            {
+                if (mouseUp && Event.current.type == EventType.Used && NecroAssets.I != null)
+                    AudioManager.Play(NecroAssets.I.sfxClick, 0.6f, 0.04f);
             }
 
             if (lastMessageT > 0 && gm.screen != GameScreen.Menu)
@@ -228,6 +275,8 @@ namespace Necro
             if (GUI.Button(new Rect(W / 2 - 160, H - 60, 320, 40), showHelp ? "Hide how to play" : "How to play", button))
             { showHelp = !showHelp; Changed(); }
 
+            DrawVolume(40, H - 150);
+
             if (showHelp)
             {
                 var r = new Rect(W / 2 - 520, 140, 1040, H - 300);
@@ -238,6 +287,27 @@ namespace Necro
                 GUILayout.EndScrollView();
                 GUILayout.EndArea();
             }
+        }
+
+        void DrawVolume(float x, float y)
+        {
+            var am = AudioManager.I;
+            if (am == null) return;
+            GUI.Label(new Rect(x, y, 300, 28), "Volume", h2);
+            y += 32;
+            float m = VolumeRow(x, ref y, "Master", am.master);
+            float mu = VolumeRow(x, ref y, "Music", am.music);
+            float s = VolumeRow(x, ref y, "Effects", am.sfx);
+            am.SetVolumes(m, mu, s);
+        }
+
+        float VolumeRow(float x, ref float y, string name, float v)
+        {
+            GUI.Label(new Rect(x, y, 80, 22), name, small);
+            v = GUI.HorizontalSlider(new Rect(x + 80, y + 6, 200, 16), v, 0f, 1f);
+            GUI.Label(new Rect(x + 292, y, 60, 22), (v * 100).ToString("0") + "%", small);
+            y += 26;
+            return v;
         }
 
         static string SchoolText(School s)
@@ -257,7 +327,7 @@ namespace Necro
             "<b>Fighting</b>\nBattles play themselves. You set each minion's <b>doctrine</b> (rules checked top to bottom), control speed, and cast spells: Corpse Explosion, Raise Fallen, Bone Shield and Rally. Enemies pick targets with a weighted roll, so luck matters.\n\n" +
             "<b>Command</b>\nEvery minion adds Command load. Over your Command, rules start failing; far over it, minions go berserk. Raise Command at the Workbench with Ichor, Rune of Leadership, and by killing bosses.\n\n" +
             "<b>Scavenging</b>\nAfter a fight, every corpse is a choice: <b>Take</b> it in the Bone Cart to raise or transmigrate into, <b>Harvest</b> its parts for grafts, <b>Render</b> it into Bone, Flesh, Ichor and elemental essence, or <b>Burn</b> it for soul essence. What you leave rots.\n\n" +
-            "<b>Crafting</b>\nAn undead is a corpse (species, grade, depth) + undead type + grafts + runes + enchants + quirks + soul level. Tags on every part unlock hidden synergies (try 3 Spirit, 3 Bone, 2 Big, Poison + Swarm...). Going over a body's Stability is allowed but may mutate it.\n\n" +
+            "<b>Crafting</b>\nAn undead is a corpse (species, grade, depth) + undead type + grafts + runes + enchants + quirks + soul level. Tags on every part unlock hidden synergies (try 3 Spirit, 3 Bone, 2 Big, Poison + Swarm...). Going over a body's Stability is allowed but may mutate it. An undead you no longer want can be <b>scrapped</b> (Scrap tab): half its raising cost and infused essence come back, part of its enchants' cost, and each graft or rune may survive.\n\n" +
             "<b>Growth never caps</b>\nInfuse soul essence to raise Soul Level forever. Every 25 levels a minion ascends and picks a boon. Transmigrate a favourite soul into a better, deeper corpse to keep it competitive.\n\n" +
             "<b>Dread</b>\nDread rises the longer you fight and dig. It strengthens enemies and summons hunters that go for you, but improves corpse quality. It fades as you descend.\n\n" +
             "<b>Phylactery</b>\nWhen a run ends you may seal one soul. Deeper runs make it more likely to survive. Bring it into a later run, but if it dies for good there, it is lost.";

@@ -16,6 +16,7 @@ namespace Necro.EditorTools
         public static void BuildWindows()
         {
             NecroSceneSetup.EnsureSceneExists();
+            NecroAssetsSetup.Run(false); // fills Resources/NecroAssets from whatever Asset Store packs are present
             PlayerSettings.productName = "Necromancer";
             PlayerSettings.companyName = "Ethan";
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
@@ -24,6 +25,9 @@ namespace Necro.EditorTools
             PlayerSettings.resizableWindow = true;
 
             string outDir = Path.Combine("Builds", "Windows");
+            // -necroOut <folder> builds elsewhere (used when the game in Builds/Windows is still open)
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-necroOut") outDir = args[i + 1];
             Directory.CreateDirectory(outDir);
             var opts = new BuildPlayerOptions
             {

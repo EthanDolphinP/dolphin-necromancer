@@ -66,15 +66,22 @@ namespace Necro
             return r;
         }
 
+        static void Sfx(Func<NecroAssets, UnityEngine.AudioClip[]> pick, float volume = 0.8f, float maxDuration = 0f)
+        {
+            var a = NecroAssets.I;
+            if (a != null) AudioManager.Play(pick(a), volume, 0.08f, maxDuration);
+        }
+
         public static string Raise(Corpse c, UndeadTypeDef t)
         {
-            if (!CanAffordRaise(t)) return "Not enough materials.";
+            if (!CanAffordRaise(t)) { Sfx(a => a.sfxDenied, 0.6f); return "Not enough materials."; }
             double m = RaiseCostMult(t);
             Run.bone -= t.costBone * m; Run.flesh -= t.costFlesh * m; Run.ichor -= t.costIchor * m; Run.essence -= t.costEssence * m;
             Run.cart.Remove(c);
             var r = NewRecipe(c.speciesId, t.Id, c.grade, c.vigor, Rng);
             Run.legion.Add(r);
             GameManager.I.meta.Discover("type:" + t.Id);
+            Sfx(a => a.sfxRaise, 0.8f, 1.1f);
             return r.name + " rises: " + r.Describe + ".";
         }
 
@@ -90,6 +97,7 @@ namespace Necro
             int lost = (int)Math.Ceiling(r.soulLevel * 0.1);
             r.soulLevel = Math.Max(0, r.soulLevel - lost);
             Run.legion.Add(r);
+            Sfx(a => a.sfxCraft);
             return r.name + " is stitched back together" + (lost > 0 ? " (lost " + lost + " Soul Levels)." : ".");
         }
 
@@ -108,6 +116,7 @@ namespace Necro
             var pickFrom = (Rng.NextDouble() < 0.55 && good.Count > 0) || bad.Count == 0 ? good : bad;
             var mut = pickFrom.Pick(Rng);
             r.quirks.Add(mut.Id);
+            Sfx(a => a.sfxMutation, 0.9f);
             return " MUTATION: " + mut.Name + " (" + mut.description + ")";
         }
 
@@ -118,6 +127,7 @@ namespace Necro
             if (!StatResolver.CanFitGraft(r, g)) return "No free " + g.socket + " or wild socket on " + r.name + ".";
             if (!Run.TakePart(graftId)) return "You have no " + g.Name + ".";
             r.grafts.Add(graftId);
+            Sfx(a => a.sfxCraft);
             return r.name + " gains " + g.Name + "." + RollMutation(r);
         }
 
@@ -135,6 +145,7 @@ namespace Necro
             if (r.runes.Contains(runeId)) return r.name + " already bears that rune.";
             if (!Run.TakeRune(runeId)) return "You have no " + rd.Name + ".";
             r.runes.Add(runeId);
+            Sfx(a => a.sfxCraft);
             return "Carved " + rd.Name + " into " + r.name + "." + RollMutation(r);
         }
 
@@ -148,6 +159,7 @@ namespace Necro
             Run.elements[e.element] = Run.Elem(e.element) - cost;
             r.enchants.Add(e.Id);
             GameManager.I.meta.Discover("enchant:" + e.Id);
+            Sfx(a => a.sfxCraft);
             return r.name + " is wreathed in " + e.Name + "." + RollMutation(r);
         }
 
@@ -167,6 +179,7 @@ namespace Necro
                 LevelUp(r);
                 gained++;
             }
+            Sfx(a => gained == 0 ? a.sfxDenied : a.sfxInfuse, gained == 0 ? 0.6f : 0.8f);
             return gained == 0 ? "Not enough soul essence." : r.name + " absorbs " + gained + " Soul Level" + (gained > 1 ? "s" : "") + " (now " + r.soulLevel + ").";
         }
 
@@ -195,6 +208,7 @@ namespace Necro
             if (r.pendingAscensions <= 0) return "";
             r.pendingAscensions--;
             r.boons.Add(boon.Id);
+            Sfx(a => a.sfxAscend, 1f);
             return r.name + " ascends to " + r.Title + " and gains " + boon.Name + "!";
         }
 
@@ -210,6 +224,7 @@ namespace Necro
             r.grade = c.grade;
             r.vigor = c.vigor;
             Run.cart.Remove(c);
+            Sfx(a => a.sfxInfuse);
             return r.name + "'s soul leaves the " + old + " for a " + c.Label + ". Its grafts are back in your satchel.";
         }
 
@@ -241,7 +256,91 @@ namespace Necro
             foreach (var g in sac.grafts) Run.AddPart(g);
             target.kills += sac.kills;
             Run.legion.Remove(sac);
+            Sfx(a => a.sfxInfuse);
             return target.name + " devours " + sac.name + ", gaining " + gained + " Soul Levels" + inherited + ".";
+        }
+
+        // ---------------- Scrapping ----------------
+        public const double ScrapGraftChance = 0.6, ScrapRuneChance = 0.4;
+        const double ScrapEnchantRefund = 0.4, ScrapSoulRefund = 0.5, ScrapRaiseRefund = 0.5;
+
+        /// <summary>The guaranteed part of scrapping: half the raise cost and soul essence, 40% of each enchant's cost.</summary>
+        public class ScrapRefund
+        {
+            public double bone, flesh, ichor, essence;
+            public Dictionary<Element, double> elements = new Dictionary<Element, double>();
+        }
+
+        public static ScrapRefund ScrapValue(UndeadRecipe r)
+        {
+            var v = new ScrapRefund();
+            var t = r.Type;
+            double m = RaiseCostMult(t) * ScrapRaiseRefund;
+            v.bone = t.costBone * m; v.flesh = t.costFlesh * m; v.ichor = t.costIchor * m;
+            v.essence = t.costEssence * m + r.essenceInvested * ScrapSoulRefund;
+            double scale = Math.Max(1, Balance.RewardScale(Run.floor) * 0.3);
+            for (int k = 0; k < r.enchants.Count; k++)
+            {
+                var e = ContentLibrary.GetEnchant(r.enchants[k]);
+                if (e == null || e.element == Element.None) continue;
+                double refund = e.essenceCost * (1 + k) * scale * ScrapEnchantRefund; // what it cost when it was the (k+1)th enchant
+                v.elements[e.element] = (v.elements.TryGetValue(e.element, out var x) ? x : 0) + refund;
+            }
+            return v;
+        }
+
+        public static string ScrapText(ScrapRefund v)
+        {
+            var parts = new List<string>();
+            if (v.bone > 0.05) parts.Add(Num.F(v.bone) + " Bone");
+            if (v.flesh > 0.05) parts.Add(Num.F(v.flesh) + " Flesh");
+            if (v.ichor > 0.05) parts.Add(Num.F(v.ichor) + " Ichor");
+            if (v.essence > 0.05) parts.Add(Num.F(v.essence) + " soul essence");
+            foreach (var kv in v.elements) parts.Add(Num.F(kv.Value) + " " + kv.Key + " essence");
+            return parts.Count == 0 ? "nothing" : string.Join(", ", parts);
+        }
+
+        /// <summary>Why this undead can't be scrapped, or null if it can.</summary>
+        public static string ScrapBlocked(UndeadRecipe r)
+        {
+            if (r == null || !Run.legion.Contains(r)) return "Select an undead first.";
+            if (Run.legion.Count <= 1) return "It is your last servant. You would face the dark alone.";
+            return null;
+        }
+
+        /// <summary>Breaks an undead down. Raise cost, soul essence and enchants come back in part; grafts and runes may survive; the body is rendered.</summary>
+        public static string Scrap(UndeadRecipe r)
+        {
+            var blocked = ScrapBlocked(r);
+            if (blocked != null) { Sfx(a => a.sfxDenied, 0.6f); return blocked; }
+
+            var v = ScrapValue(r);
+            Run.bone += v.bone; Run.flesh += v.flesh; Run.ichor += v.ichor; Run.essence += v.essence;
+            foreach (var kv in v.elements) Run.AddElem(kv.Key, kv.Value);
+
+            var saved = new List<string>();
+            int lost = 0;
+            foreach (var g in r.grafts)
+            {
+                if (Rng.NextDouble() < ScrapGraftChance) { Run.AddPart(g); saved.Add(ContentLibrary.GetGraft(g)?.Name ?? g); }
+                else lost++;
+            }
+            foreach (var id in r.runes)
+            {
+                if (Rng.NextDouble() < ScrapRuneChance) { Run.AddRune(id); saved.Add(ContentLibrary.GetRune(id)?.Name ?? id); }
+                else lost++;
+            }
+
+            string body = Render(new Corpse { speciesId = r.speciesId, grade = r.grade, vigor = r.vigor, floor = Run.floor }, false);
+            Run.legion.Remove(r);
+            Sfx(a => a.sfxRender, 0.8f);
+
+            string msg = "Scrapped " + r.name + ": " + ScrapText(v) + ".";
+            if (saved.Count > 0) msg += " Salvaged " + string.Join(", ", saved) + ".";
+            if (lost > 0) msg += " " + lost + " part" + (lost > 1 ? "s" : "") + " broke.";
+            msg += " " + body.Replace("Rendered", "The body:");
+            if (r.fromPhylactery) msg += " Its soul is gone from the Phylactery forever.";
+            return msg;
         }
 
         // ---------------- Scavenging ----------------
@@ -255,7 +354,7 @@ namespace Necro
             double i = sp.renderIchor * rs;
             Run.bone += b; Run.flesh += f; Run.ichor += i;
             if (sp.dropElement != Element.None) Run.AddElem(sp.dropElement, 1.5 * rs);
-            if (removeFromCart) Run.cart.Remove(c);
+            if (removeFromCart) { Run.cart.Remove(c); Sfx(a => a.sfxRender, 0.7f); }
             return "Rendered " + c.Label + ": +" + Num.F(b) + " Bone, +" + Num.F(f) + " Flesh, +" + Num.F(i) + " Ichor.";
         }
 
@@ -266,6 +365,7 @@ namespace Necro
             double e = BurnValue(c);
             Run.essence += e;
             Run.cart.Remove(c);
+            Sfx(a => a.sfxBurn, 0.5f);
             return "Burned " + c.Label + " on the pyre: +" + Num.F(e) + " soul essence.";
         }
 
@@ -286,6 +386,7 @@ namespace Necro
             Run.bone += sp.renderBone * 0.5 * Balance.RewardScale(c.floor);
             Run.flesh += sp.renderFlesh * 0.5 * Balance.RewardScale(c.floor);
             Run.cart.Remove(c);
+            Sfx(a => a.sfxRender, 0.7f);
             return "Harvested " + string.Join(", ", got) + " from the " + c.Label + ".";
         }
 
@@ -295,6 +396,7 @@ namespace Necro
             Run.runeFragments -= 3;
             var r = RandomRune(Rng);
             Run.AddRune(r.Id);
+            Sfx(a => a.sfxCraft);
             return "The fragments fuse into a " + r.Name + ".";
         }
 

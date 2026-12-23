@@ -14,3 +14,20 @@ build.log
 *.log
 NecromancerGame.zip
 *.zip
+
+# Asset Store packs: licensed for use in the game, not for redistribution in a public repo.
+# The game runs without them (procedural fallbacks); re-import from Package Manager > My Assets.
+/[Aa]ssets/Alebardium/
+/[Aa]ssets/Alebardium.meta
+/[Aa]ssets/BloodDecalsAndEffects/
+/[Aa]ssets/BloodDecalsAndEffects.meta
+/[Aa]ssets/Dreamcore Music/
+/[Aa]ssets/Dreamcore Music.meta
+/[Aa]ssets/GabrielAguiarProductions/
+/[Aa]ssets/GabrielAguiarProductions.meta
+/[Aa]ssets/Leohpaz/
+/[Aa]ssets/Leohpaz.meta
+/[Aa]ssets/MicroVerse-Extras/
+/[Aa]ssets/MicroVerse-Extras.meta
+/[Aa]ssets/UnityTechnologies/
+/[Aa]ssets/UnityTechnologies.meta

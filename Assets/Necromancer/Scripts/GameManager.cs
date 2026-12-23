@@ -54,6 +54,9 @@ namespace Necro
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.05f, 0.03f, 0.04f);
             if (GetComponent<GameUI>() == null) gameObject.AddComponent<GameUI>();
+            AudioManager.Ensure(gameObject);
+            HitchLog.Ensure(gameObject);
+            NecroAutoShot.StartIfRequested(gameObject);
         }
 
         // ---------------- run lifecycle ----------------

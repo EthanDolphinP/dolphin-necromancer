@@ -19,7 +19,11 @@ namespace Necro
             get
             {
                 if (spriteMat) return spriteMat;
-                var sh = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+                // Only use the URP sprite shader when URP is the active pipeline: the package can be installed
+                // (some Asset Store packs pull it in) while the project still renders with the built-in pipeline.
+                Shader sh = null;
+                if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null)
+                    sh = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
                 if (sh == null) sh = Shader.Find("Sprites/Default");
                 spriteMat = new Material(sh);
                 return spriteMat;
@@ -81,6 +85,60 @@ namespace Necro
             sr.sortingOrder = order;
             sr.sharedMaterial = SpriteMaterial;
             return sr;
+        }
+
+        /// <summary>
+        /// The battle floor: a tiled terrain texture tinted to the biome when one is assigned in NecroAssets,
+        /// otherwise a flat colour. Dirt patches (and stones on the flat floor) are scattered on top.
+        /// </summary>
+        public static void BuildGround(Transform parent, Rect arena, int biomeIndex, int floor, int nodeSeed)
+        {
+            ContentLibrary.Init();
+            var biome = ContentLibrary.Biomes[biomeIndex % ContentLibrary.Biomes.Count];
+            var tex = NecroAssets.I != null ? NecroAssets.I.GroundFor(biomeIndex) : null;
+            var size = new Vector2(arena.width + 1, arena.height + 1);
+            if (tex != null)
+            {
+                float tile = Mathf.Max(1f, NecroAssets.I.groundTileSize);
+                var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width / tile, 0, SpriteMeshType.FullRect);
+                var g = MakeSprite("ground", parent, sprite, GroundTint(biome), -10, 1);
+                g.drawMode = SpriteDrawMode.Tiled;
+                g.tileMode = SpriteTileMode.Continuous;
+                g.size = size;
+                g.transform.position = arena.center;
+            }
+            else
+            {
+                var g = MakeSprite("ground", parent, Square, biome.ground, -10, 1);
+                g.transform.localScale = new Vector3(size.x, size.y, 1);
+                g.transform.position = arena.center;
+            }
+
+            var rng = new System.Random(floor * 977 + nodeSeed);
+            for (int k = 0; k < 40; k++)
+            {
+                var p = new Vector2((float)(arena.xMin + rng.NextDouble() * arena.width), (float)(arena.yMin + rng.NextDouble() * arena.height));
+                var c = Color.Lerp(biome.ground, biome.tint, (float)rng.NextDouble());
+                if (tex != null) c.a = 0.45f;
+                var d = MakeSprite("dirt", parent, Soft, c, -9, (float)(0.8 + rng.NextDouble() * 2.5));
+                d.transform.position = p;
+            }
+            if (tex != null) return;
+            for (int k = 0; k < 10; k++)
+            {
+                var p = new Vector2((float)(arena.xMin + rng.NextDouble() * arena.width), (float)(arena.yMin + rng.NextDouble() * arena.height));
+                var stone = MakeSprite("stone", parent, Square, biome.tint * 1.3f, -8, 1);
+                stone.transform.position = p;
+                stone.transform.localScale = new Vector3(0.35f, 0.5f, 1);
+            }
+        }
+
+        /// <summary>Darkens and tints a terrain photo so it sits behind the units like the old flat floor did.</summary>
+        static Color GroundTint(BiomeInfo b)
+        {
+            var c = Color.Lerp(b.tint, Color.white, 0.12f) * 0.85f;
+            c.a = 1f;
+            return c;
         }
 
         public static Vector2 SocketOffset(Socket s, int index)

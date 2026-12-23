@@ -104,7 +104,20 @@ namespace Necro
 
         public const int PhylacterySlots = 5;
 
-        static string PathFile => Path.Combine(Application.persistentDataPath, "necro_meta.json");
+        static string pathFile;
+        static string PathFile
+        {
+            get
+            {
+                if (pathFile != null) return pathFile;
+                // scripted test runs (-necroShot <folder>) keep their own save so they never touch the player's
+                var args = Environment.GetCommandLineArgs();
+                int i = Array.IndexOf(args, "-necroShot");
+                string dir = i >= 0 && i < args.Length - 1 ? args[i + 1] : Application.persistentDataPath;
+                Directory.CreateDirectory(dir);
+                return pathFile = Path.Combine(dir, "necro_meta.json");
+            }
+        }
 
         public static MetaSave Load()
         {

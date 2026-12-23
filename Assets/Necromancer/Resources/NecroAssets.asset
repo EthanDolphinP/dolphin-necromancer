@@ -1,0 +1,214 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d262668406c3794a850646c3089b3ec, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  musicMenu: {fileID: 8300000, guid: c5272f92c62f6f3469f8cdc20c8df649, type: 3}
+  musicMap: {fileID: 8300000, guid: 62ee6fe3f089ea548ba3bcc2e9ae01c1, type: 3}
+  musicBattle:
+  - {fileID: 8300000, guid: 4116402025adc5d469c02a663f805487, type: 3}
+  - {fileID: 8300000, guid: 5b60ee5f20fbded4fb57a6c08e616af0, type: 3}
+  - {fileID: 8300000, guid: 7152939cca89a464c8b5751e3e215697, type: 3}
+  musicBoss: {fileID: 8300000, guid: d67da28a8c495ee49b3f3b75d28c7f9c, type: 3}
+  musicGameOver: {fileID: 8300000, guid: e8dab991ecff350448b77c680893b448, type: 3}
+  sfxMeleeHit:
+  - {fileID: 8300000, guid: 7c47b20bb9874304a809dc5580d403ba, type: 3}
+  - {fileID: 8300000, guid: 88b1cbe3caa3fee4b8b103b5edd7aba9, type: 3}
+  - {fileID: 8300000, guid: 56703418e3aed4c47a5f6622816b8e41, type: 3}
+  - {fileID: 8300000, guid: fd25a15f9797641458336cccfb445343, type: 3}
+  sfxRangedHit:
+  - {fileID: 8300000, guid: 8b23b175a78d6b5458322e3a6c9905d0, type: 3}
+  - {fileID: 8300000, guid: 2b21ef916f6943c439b71a7c74568878, type: 3}
+  sfxCrit:
+  - {fileID: 8300000, guid: 2b21ef916f6943c439b71a7c74568878, type: 3}
+  - {fileID: 8300000, guid: 7c47b20bb9874304a809dc5580d403ba, type: 3}
+  sfxDodge:
+  - {fileID: 8300000, guid: f11db4559b3ffff45b62e9327fc5535d, type: 3}
+  sfxShoot:
+  - {fileID: 8300000, guid: c91fcf414acc0344cb03b13996f1bf3b, type: 3}
+  sfxDeath:
+  - {fileID: 8300000, guid: 566d2ea6240b489479a6e9fd608c2621, type: 3}
+  sfxUndeadDeath:
+  - {fileID: 8300000, guid: b7f8695cf65a4f24eb37544298821146, type: 3}
+  - {fileID: 8300000, guid: b7b5a6156961bac44a67504d42ce6fcf, type: 3}
+  sfxBattleStart:
+  - {fileID: 8300000, guid: 21c4a490b24ba2045bc815f7626a40ef, type: 3}
+  sfxVictory:
+  - {fileID: 8300000, guid: c5cb2ac29e89dbf43a9b644caaad45e6, type: 3}
+  sfxDefeat:
+  - {fileID: 8300000, guid: c458b6714dab015479d507b21fd2cead, type: 3}
+  sfxCorpseExplosion:
+  - {fileID: 8300000, guid: a652877b012108e41871f867ada9f176, type: 3}
+  sfxRaise:
+  - {fileID: 8300000, guid: d654174ef194bd7479bf4b8d8f753318, type: 3}
+  sfxBoneShield:
+  - {fileID: 8300000, guid: 00e4eb96f4f6cc249a632e4027644cad, type: 3}
+  sfxRally:
+  - {fileID: 8300000, guid: b0e62ed71b1538648b719821f4f63b4c, type: 3}
+  sfxPoison:
+  - {fileID: 8300000, guid: 83829ff414f47a048b5387e4ab33571c, type: 3}
+  sfxBurn:
+  - {fileID: 8300000, guid: a652877b012108e41871f867ada9f176, type: 3}
+  sfxFrost:
+  - {fileID: 8300000, guid: 1d74880bed4586644a16a79a2d9dc8af, type: 3}
+  sfxStorm:
+  - {fileID: 8300000, guid: f1cb5d83282f2904a85f73111d068616, type: 3}
+  sfxHeal:
+  - {fileID: 8300000, guid: cfce0cea076109f478783201b2a9f57f, type: 3}
+  sfxClick:
+  - {fileID: 8300000, guid: e25a74df780365a4b9f55b99d83cfb5d, type: 3}
+  sfxInfuse:
+  - {fileID: 8300000, guid: 7a9de5c4d998126449cf964a6b27a8b0, type: 3}
+  sfxAscend:
+  - {fileID: 8300000, guid: d1afd3f4d23c24f418ffc315afb04965, type: 3}
+  sfxMutation:
+  - {fileID: 8300000, guid: acbcb75601b0082458fda8807f67c813, type: 3}
+  sfxCraft:
+  - {fileID: 8300000, guid: 490bfbc72255342408984f60044487de, type: 3}
+  sfxRender:
+  - {fileID: 8300000, guid: abdbbfd33a46f4549987385f85c536b5, type: 3}
+  sfxDenied:
+  - {fileID: 8300000, guid: 1ed8fb76fc64e4e46847348138782234, type: 3}
+  fxBloodHit:
+    prefab: {fileID: 1000013355911406, guid: d32aa916f50cac94db11e6f19821a58f, type: 3}
+    scale: 0.6
+    faceCamera: 1
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    life: 0.12
+    speed: 1.3
+    particleSize: 4
+    recolor: 0
+  fxBloodBurst:
+    prefab: {fileID: 1000013355911406, guid: d32aa916f50cac94db11e6f19821a58f, type: 3}
+    scale: 0.8
+    faceCamera: 1
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    life: 0.25
+    speed: 1.1
+    particleSize: 3.5
+    recolor: 0
+  fxCorpseExplosion:
+    prefab: {fileID: 8464950693656172981, guid: 83ad694f134ab954580473212156b35a, type: 3}
+    scale: 1.2
+    faceCamera: 0
+    tint: {r: 1, g: 0.55, b: 0.5, a: 1}
+    life: 0.6
+    speed: 1
+    particleSize: 1
+    recolor: 0
+  fxRaise:
+    prefab: {fileID: 7966731087305637596, guid: 460babe280fe4aa41adc3fefd46f0c0b, type: 3}
+    scale: 0.5
+    faceCamera: 0
+    tint: {r: 0.45, g: 1, b: 0.5, a: 1}
+    life: 0.9
+    speed: 1.3
+    particleSize: 1
+    recolor: 0
+  fxShield:
+    prefab: {fileID: 7314526620251459061, guid: ccf28ea29cf499744ac31bab90073aba, type: 3}
+    scale: 0.8
+    faceCamera: 0
+    tint: {r: 1, g: 0.95, b: 0.8, a: 1}
+    life: 1.2
+    speed: 0.6
+    particleSize: 1
+    recolor: 0
+  fxRally:
+    prefab: {fileID: 9080140021571130472, guid: 82066d902ed0dd6488ddfd32eb994801, type: 3}
+    scale: 0.6
+    faceCamera: 1
+    tint: {r: 0.85, g: 0.7, b: 1, a: 1}
+    life: 0.6
+    speed: 1
+    particleSize: 1
+    recolor: 0
+  fxBolt:
+    prefab: {fileID: 0}
+    scale: 1
+    faceCamera: 0
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    life: 1.5
+    speed: 1
+    particleSize: 1
+    recolor: 0
+  fxPoison:
+    prefab: {fileID: 3077343761403282166, guid: f78aaaec3b393e24ca74cd6de8194347, type: 3}
+    scale: 0.35
+    faceCamera: 0
+    tint: {r: 0.45, g: 1, b: 0.25, a: 1}
+    life: 0.3
+    speed: 1
+    particleSize: 1
+    recolor: 1
+  fxBurn:
+    prefab: {fileID: 8793510976239746625, guid: 8fa5143051527e949b0ae174c8430414, type: 3}
+    scale: 0.25
+    faceCamera: 0
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    life: 0.6
+    speed: 1
+    particleSize: 1
+    recolor: 0
+  fxFrost:
+    prefab: {fileID: 3077343761403282166, guid: f78aaaec3b393e24ca74cd6de8194347, type: 3}
+    scale: 0.35
+    faceCamera: 0
+    tint: {r: 0.55, g: 0.85, b: 1, a: 1}
+    life: 0.3
+    speed: 1
+    particleSize: 1
+    recolor: 1
+  fxStorm:
+    prefab: {fileID: 7834434380170384362, guid: 68101499d07aced4aa0ded4acb624942, type: 3}
+    scale: 0.35
+    faceCamera: 0
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    life: 0.4
+    speed: 1
+    particleSize: 1
+    recolor: 0
+  fxVoid:
+    prefab: {fileID: 6441873369525384307, guid: 0f3d407feb92ebb49b98d0157de5008a, type: 3}
+    scale: 0.45
+    faceCamera: 0
+    tint: {r: 0.75, g: 0.35, b: 1, a: 1}
+    life: 0.8
+    speed: 1
+    particleSize: 1
+    recolor: 0
+  fxHeal:
+    prefab: {fileID: 339158821923109191, guid: 108ca465382c11742bd2c91fe4fdb13f, type: 3}
+    scale: 0.45
+    faceCamera: 0
+    tint: {r: 0.6, g: 1, b: 0.7, a: 1}
+    life: 0.8
+    speed: 1
+    particleSize: 1
+    recolor: 0
+  uiPanel: {fileID: 2800000, guid: dd6480bcf7945dd45b55a5e5841fc56b, type: 3}
+  uiBox: {fileID: 2800000, guid: 6f3291938625a7244b659df3339b92de, type: 3}
+  uiButton: {fileID: 2800000, guid: 6f3291938625a7244b659df3339b92de, type: 3}
+  uiButtonHover: {fileID: 2800000, guid: c03e0b1ce9df51043b6abefff5590931, type: 3}
+  uiButtonActive: {fileID: 2800000, guid: 7670c4eb242c80c489535463ac9ecc03, type: 3}
+  uiButtonOn: {fileID: 2800000, guid: 464ea915702711c4ea2fae9f375cbd1b, type: 3}
+  uiBorder: 14
+  uiFont: {fileID: 12800000, guid: de2a7e66419fb574d8202282964aa74d, type: 3}
+  uiTitleFont: {fileID: 12800000, guid: 6117073301820cf4ea8f7b7d76bd188d, type: 3}
+  groundTextures:
+  - {fileID: 2800000, guid: 994548c60a93ebe448b4b82a0f7dd5a7, type: 3}
+  - {fileID: 2800000, guid: 67181ecb975783544ac9ec2202f76b35, type: 3}
+  - {fileID: 2800000, guid: 2429085135ee66846a7d8f6d01722b4d, type: 3}
+  - {fileID: 2800000, guid: 379150b0e6ec89f47b941d66948130c0, type: 3}
+  - {fileID: 2800000, guid: f5df002d4465d5e42a10bc0ce9a4d307, type: 3}
+  - {fileID: 2800000, guid: 7053f80cc85968240a8b8cefb47b128a, type: 3}
+  groundTileSize: 6

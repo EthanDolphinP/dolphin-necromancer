@@ -24,9 +24,14 @@ The scripts also work if you copy `Assets/Necromancer` into another Unity 2022.3
 - **Tags and synergies**: every part carries tags. Stack them to unlock hidden forms: Banshee (3 Spirit), Ossified (3 Bone), Abomination (3 Flesh), Feral (3 Beast), Pyre-born (2 Fire), Pestilent Swarm (Poison + Swarm), Skyborne (2 Flying), Titan (2 Big), Desecrated Saint, Tempest.
 - **Corpse quality**: Rotten, Fresh, Pristine, Heroic, Mythic, plus a depth strength multiplier. Deeper floors and higher Dread roll better bodies.
 - **Dread**: rises while you fight and dig. Strengthens enemies and summons hunters that go for the necromancer, but improves corpses. Fades as you descend.
+- **Scrapping**: break down an undead you no longer want to get back part of its raising cost, infused essence and enchants. Each graft and rune may survive.
 - **Meta-progression**: at the end of a run, seal one soul in the **Phylactery** (deeper runs make it more likely to survive the pull). Bring it into a later run at your own risk: if it is destroyed there, it is gone. The Codex records discovered species, parts, runes, types and synergies. Four starting schools: Bonecaller, Plaguelord, Soulbinder, Fleshweaver.
 
 Content count: 16 species, 7 undead types, 19 grafts, 11 runes, 6 enchants, 10 quirks, 9 mutations, 8 ascension boons, 10 synergies.
+
+## Asset Store packs (not included)
+
+The Windows release uses art, music and sound from Asset Store packs: Bloodlines UI, Dreamcore Music, Leohpaz sound effects, Blood Decals and Effects, Gabriel Aguiar's Free Quick Effects and MicroVerse terrain textures. Their licences don't allow sharing the source files, so they are left out of this repository. Without them the game still runs from source, with the original placeholder look and no audio. If you own the packs, import them and run **Necromancer > Build Windows .exe**: `Editor/NecroAssetsSetup.cs` hooks them up automatically.
 
 ## Where things live
 
@@ -53,6 +58,5 @@ All the curves are in `Scripts/Core/Balance.cs`: enemy growth per floor (x1.13),
 
 ## Not in yet (next steps)
 
-- Real art: parts show as coloured lumps on socket positions. `GraftDef.sprite` is ready for real part sprites.
+- Real unit art: parts show as coloured lumps on socket positions. `GraftDef.sprite` is ready for real part sprites.
 - Squads and captains, a branching multi-floor map, merchants with stock, daily seeds and leaderboards, the recipe book screen.
-- Sound.

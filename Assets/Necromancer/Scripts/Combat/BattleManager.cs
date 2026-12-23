@@ -23,6 +23,8 @@ namespace Necro
         public float size;
     }
 
+    public enum StatusFx { Poison, Burn, Frost }
+
     /// <summary>Runs one real-time fight. The player watches, sets speed and casts legion spells.</summary>
     public class BattleManager : MonoBehaviour
     {
@@ -61,6 +63,34 @@ namespace Necro
 
         public const double CostExplode = 30, CostRaise = 40, CostShield = 25, CostRally = 30;
 
+        // ---------------- imported effects and sounds (all optional) ----------------
+        static NecroAssets A => NecroAssets.I;
+        static readonly Color UndeadBloodTint = new Color(0.45f, 0.28f, 0.28f);
+
+        GameObject Fx(NecroAssets.Fx fx, Vector2 pos, float size = 1f, Color? tint = null, bool important = false, Vector2? dir = null)
+            => FxSpawner.Spawn(fx, pos, size, transform, tint, important, dir);
+
+        static void Sfx(AudioClip[] clips, float volume = 1f, float pitchVar = 0.08f, float maxDuration = 0f) => AudioManager.Play(clips, volume, pitchVar, maxDuration);
+
+        /// <summary>Blood sprays thrown outward in random directions (deaths, explosions).</summary>
+        void BloodBurst(Vector2 pos, float size, int sprays, bool undead)
+        {
+            if (A == null) return;
+            for (int k = 0; k < sprays; k++)
+                Fx(A.fxBloodBurst, pos, size, undead ? UndeadBloodTint : (Color?)null, false, Random.insideUnitCircle.normalized + Vector2.up * 0.3f);
+        }
+
+        public void OnStatus(Unit u, StatusFx s)
+        {
+            if (A == null || u == null) return;
+            switch (s)
+            {
+                case StatusFx.Poison: Fx(A.fxPoison, u.Pos, 0.8f + 0.2f * u.size); Sfx(A.sfxPoison, 0.35f); break;
+                case StatusFx.Burn: Fx(A.fxBurn, u.Pos, 0.8f + 0.2f * u.size); Sfx(A.sfxBurn, 0.3f); break;
+                case StatusFx.Frost: Fx(A.fxFrost, u.Pos, 0.8f + 0.2f * u.size); Sfx(A.sfxFrost, 0.35f); break;
+            }
+        }
+
         // ---------------- setup ----------------
         public void Begin(RunState r, NodeType n, List<Crafting.EnemySpec> specs)
         {
@@ -92,6 +122,7 @@ namespace Necro
             double load = run.Load;
             loadRatio = load / Math.Max(0.1, run.Command);
             foreach (var e in enemies) GameManager.I.meta.Discover("species:" + e.recipe.speciesId);
+            if (A != null) Sfx(A.sfxBattleStart, 0.8f, 0f, 2f);
         }
 
         void BuildGround()
@@ -99,24 +130,7 @@ namespace Necro
             var biome = ContentLibrary.BiomeForFloor(run.floor);
             var cam = Camera.main;
             if (cam != null) cam.backgroundColor = biome.ground * 0.6f;
-            var g = Gfx.MakeSprite("ground", transform, Gfx.Square, biome.ground, -10, 1);
-            g.transform.localScale = new Vector3(arena.width + 1, arena.height + 1, 1);
-            g.transform.position = arena.center;
-            var rng = new System.Random(run.floor * 977 + (int)node);
-            for (int k = 0; k < 40; k++)
-            {
-                var p = new Vector2((float)(arena.xMin + rng.NextDouble() * arena.width), (float)(arena.yMin + rng.NextDouble() * arena.height));
-                var c = Color.Lerp(biome.ground, biome.tint, (float)rng.NextDouble());
-                var d = Gfx.MakeSprite("dirt", transform, Gfx.Soft, c, -9, (float)(0.8 + rng.NextDouble() * 2.5));
-                d.transform.position = p;
-            }
-            for (int k = 0; k < 10; k++)
-            {
-                var p = new Vector2((float)(arena.xMin + rng.NextDouble() * arena.width), (float)(arena.yMin + rng.NextDouble() * arena.height));
-                var stone = Gfx.MakeSprite("stone", transform, Gfx.Square, biome.tint * 1.3f, -8, 1);
-                stone.transform.position = p;
-                stone.transform.localScale = new Vector3(0.35f, 0.5f, 1);
-            }
+            Gfx.BuildGround(transform, arena, ContentLibrary.BiomeIndex(run.floor), run.floor, (int)node);
         }
 
         Unit Spawn(string n, Vector2 pos)
@@ -247,6 +261,7 @@ namespace Necro
             var sr = Gfx.MakeSprite("bolt", transform, Gfx.Soft, c, 30, 0.35f);
             sr.transform.position = src.Pos;
             projs.Add(new Proj { src = src, tgt = tgt, mult = mult, sr = sr, pos = src.Pos });
+            if (A != null) Sfx(A.sfxShoot, 0.22f, 0.15f);
         }
 
         public void Strike(Unit src, Unit dst, double mult, bool melee, bool proc)
@@ -262,6 +277,7 @@ namespace Necro
             if (Random.value * 100 < dst.dodge)
             {
                 AddText(dst.Pos, "dodge", new Color(0.7f, 0.7f, 0.7f), 0.8f);
+                if (A != null && !proc) Sfx(A.sfxDodge, 0.4f);
                 return;
             }
             bool crit = src != null && Random.value * 100 < src.crit;
@@ -291,7 +307,19 @@ namespace Necro
                 AddText(dst.Pos + Vector2.up * 0.4f, Num.F(amt) + (crit ? "!" : ""), crit ? new Color(1f, 0.85f, 0.2f) : dst.team == Team.Legion ? new Color(1f, 0.45f, 0.45f) : Color.white, crit ? 1.3f : 1f);
 
             float sev = Mathf.Clamp01((float)(amt / dst.maxHp));
-            if (src != null) gore.Splash(dst.Pos, dst.Pos - src.Pos, 2 + (int)(sev * 14), dst.team == Team.Legion && !dst.isNecro ? GoreFX.DarkBlood : GoreFX.Blood, 2f + sev * 4f);
+            if (src != null)
+            {
+                bool undeadVictim = dst.team == Team.Legion && !dst.isNecro;
+                // pack blood spray for hits that matter (and some of the rest); the procedural droplets still leave stains
+                bool sprayed = A != null && (sev > 0.06f || crit || Random.value < 0.3f) &&
+                               Fx(A.fxBloodHit, dst.Pos, 0.6f + sev * 1.4f + (crit ? 0.4f : 0f), undeadVictim ? UndeadBloodTint : (Color?)null, false, dst.Pos - src.Pos) != null;
+                gore.Splash(dst.Pos, dst.Pos - src.Pos, sprayed ? 1 + (int)(sev * 5) : 2 + (int)(sev * 14), undeadVictim ? GoreFX.DarkBlood : GoreFX.Blood, 2f + sev * 4f);
+                if (A != null && !proc)
+                {
+                    Sfx(melee ? A.sfxMeleeHit : A.sfxRangedHit, melee ? 0.5f : 0.4f);
+                    if (crit) Sfx(A.sfxCrit, 0.75f);
+                }
+            }
 
             dst.TakeDamage(amt, src);
 
@@ -319,6 +347,7 @@ namespace Necro
                 for (int i = 0; i < 2 && i < near.Count; i++)
                 {
                     gore.Splash(near[i].Pos, Vector2.up, 3, new Color(1f, 1f, 0.5f), 2f);
+                    if (A != null) { Fx(A.fxStorm, near[i].Pos, 0.9f); Sfx(A.sfxStorm, 0.3f); }
                     DealDamage(src, near[i], amt * 0.5, false, true);
                 }
             }
@@ -346,12 +375,18 @@ namespace Necro
             {
                 AddText(u.Pos, "UNDYING", new Color(0.4f, 1f, 0.6f), 1.4f);
                 gore.Splash(u.Pos, Vector2.up, 10, GoreFX.Ichor, 3f);
+                if (A != null) { Fx(A.fxHeal, u.Pos, 1f + 0.3f * u.size, null, true); Sfx(A.sfxHeal, 0.7f); }
                 return;
             }
 
             u.hp = 0;
             bool undead = u.team == Team.Legion;
             gore.Burst(u.Pos, u.size * (u.isBoss ? 2 : 1), undead, u.isNecro ? Color.black : (u.recipe != null ? u.recipe.Species.color : Color.gray));
+            if (A != null)
+            {
+                BloodBurst(u.Pos, u.size * (u.isBoss ? 1.6f : 1f), u.isBoss ? 5 : u.isElite ? 3 : 2, undead);
+                Sfx(undead ? A.sfxUndeadDeath : A.sfxDeath, u.isBoss || u.isNecro ? 1f : 0.6f);
+            }
             legion.Remove(u);
             enemies.Remove(u);
 
@@ -368,6 +403,7 @@ namespace Necro
             if (u.res != null && u.res.Has(Ability.Explode))
             {
                 gore.Splash(u.Pos, Vector2.up, 25, GoreFX.Ichor, 5f);
+                if (A != null) { Fx(A.fxCorpseExplosion, u.Pos, 0.6f, new Color(0.5f, 1f, 0.6f)); Sfx(A.sfxCorpseExplosion, 0.6f); }
                 foreach (var o in Opponents(u.team).ToList())
                     if (o.Alive && (o.Pos - u.Pos).sqrMagnitude < 4) DealDamage(u, o, u.maxHp * 0.25, false, true);
             }
@@ -405,12 +441,14 @@ namespace Necro
                 z.sourceCorpse = u.sourceCorpse;
                 legion.Add(z);
                 AddText(u.Pos, "RISES", new Color(0.6f, 1f, 0.4f), 1.2f);
+                if (A != null) { Fx(A.fxRaise, u.Pos, 0.6f); Sfx(A.sfxRaise, 0.4f, 0.08f, 0.9f); }
                 return;
             }
 
             if (u.burning && Random.value < 0.5f)
             {
                 AddText(u.Pos, "burned to ash", new Color(1f, 0.6f, 0.2f), 0.9f);
+                if (A != null) Fx(A.fxBurn, u.Pos, 1.2f);
                 return;
             }
             AddCorpse(u.sourceCorpse, u.Pos, u.maxHp);
@@ -423,6 +461,7 @@ namespace Necro
                 over = true;
                 victory = false;
                 endT = 0;
+                if (A != null) Sfx(A.sfxDefeat, 1f, 0f, 3f);
                 return;
             }
             if (u.isTemp)
@@ -455,6 +494,7 @@ namespace Necro
             {
                 destroyed.Add(u.recipe);
                 AddText(u.Pos, holy ? "PURGED" : "BURNED", new Color(1f, 0.8f, 0.3f), 1.4f);
+                if (A != null) Fx(holy ? A.fxHeal : A.fxBurn, u.Pos, 1.2f, holy ? new Color(1f, 0.9f, 0.5f) : (Color?)null, true);
             }
             else fallenRecipes.Add(u.recipe);
         }
@@ -476,6 +516,7 @@ namespace Necro
                 over = true;
                 victory = true;
                 endT = 0;
+                if (A != null) Sfx(A.sfxVictory, 1f, 0f, 3f);
             }
         }
 
@@ -498,6 +539,12 @@ namespace Necro
             if (best.sr) Destroy(best.sr.gameObject);
             gore.Burst(best.pos, 2.2f, false, best.data.Species.color);
             gore.Splash(best.pos, Vector2.up, 40, GoreFX.Blood, 7f);
+            if (A != null)
+            {
+                Fx(A.fxCorpseExplosion, best.pos, 1f, null, true);
+                BloodBurst(best.pos, 1.1f, 4, false);
+                Sfx(A.sfxCorpseExplosion, 1f);
+            }
             double dmg = best.bodyHp * 0.6 * (1 + 0.15 * run.spellLevel);
             foreach (var e in enemies.ToList())
                 if (e.Alive && (e.Pos - best.pos).sqrMagnitude < 6.25f) DealDamage(necro, e, dmg, false, true);
@@ -519,6 +566,7 @@ namespace Necro
             legion.Add(u);
             gore.Splash(best.pos, Vector2.up, 12, GoreFX.DarkBlood, 3f);
             AddText(best.pos, "RISE", new Color(0.6f, 1f, 0.6f), 1.3f);
+            if (A != null) { Fx(A.fxRaise, best.pos, 1f, null, true); Sfx(A.sfxRaise, 0.9f, 0.08f, 1.1f); }
         }
 
         public void CastBoneShield()
@@ -527,6 +575,17 @@ namespace Necro
             mana -= CostShield;
             shieldT = 6f;
             foreach (var u in legion) if (u.Alive) gore.Chunks(u.Pos, 2, GoreFX.BoneCol, 0.08f);
+            if (A != null)
+            {
+                int shown = 0;
+                foreach (var u in legion)
+                {
+                    if (!u.Alive || (!u.isNecro && shown >= 10)) continue;
+                    var go = Fx(A.fxShield, u.Pos, u.isNecro ? 1.4f : 0.7f * u.size, null, u.isNecro);
+                    if (go != null) { go.transform.SetParent(u.transform, true); shown++; }
+                }
+                Sfx(A.sfxBoneShield, 0.9f);
+            }
         }
 
         public void CastRally()
@@ -536,6 +595,11 @@ namespace Necro
             rallyT = 6f;
             foreach (var u in legion) u.berserkT = 0;
             AddText(necro != null ? necro.Pos : Vector2.zero, "RALLY!", new Color(0.9f, 0.8f, 1f), 1.5f);
+            if (A != null)
+            {
+                if (necro != null) Fx(A.fxRally, necro.Pos, 1.6f, null, true);
+                Sfx(A.sfxRally, 0.9f);
+            }
         }
 
         // ---------------- loop ----------------
@@ -596,7 +660,8 @@ namespace Necro
                     for (int k = 0; k < n; k++)
                     {
                         var spec = Crafting.MakeEnemy(run.floor, run.dread, false, false, true, run.rng);
-                        SpawnEnemy(spec, huntersSpawned++, true);
+                        var h = SpawnEnemy(spec, huntersSpawned++, true);
+                        if (A != null && h != null) Fx(A.fxVoid, h.Pos, 1.2f, null, true);
                     }
                     AddText(new Vector2(arena.xMax - 1, 0), "HUNTERS!", new Color(1f, 0.3f, 0.3f), 1.5f);
                 }

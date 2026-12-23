@@ -403,10 +403,11 @@ namespace Necro
             return true;
         }
 
-        public void ApplyPoison(double dps, float dur) { poisonDps = Math.Max(poisonDps, dps); poisonT = Mathf.Max(poisonT, dur); }
-        public void ApplyBurn(double dps, float dur) { burnDps = Math.Max(burnDps, dps); burnT = Mathf.Max(burnT, dur); }
+        // A status that newly takes hold gets a puff and a sound (refreshing one that is already running does not).
+        public void ApplyPoison(double dps, float dur) { if (poisonT <= 0) bm.OnStatus(this, StatusFx.Poison); poisonDps = Math.Max(poisonDps, dps); poisonT = Mathf.Max(poisonT, dur); }
+        public void ApplyBurn(double dps, float dur) { if (burnT <= 0) bm.OnStatus(this, StatusFx.Burn); burnDps = Math.Max(burnDps, dps); burnT = Mathf.Max(burnT, dur); }
         public void ApplyBleed(double dps, float dur) { bleedDps = Math.Max(bleedDps, dps); bleedT = Mathf.Max(bleedT, dur); }
-        public void ApplyChill(float dur) { chillT = Mathf.Max(chillT, dur); }
+        public void ApplyChill(float dur) { if (chillT <= 0) bm.OnStatus(this, StatusFx.Frost); chillT = Mathf.Max(chillT, dur); }
 
         void TickStatuses(float dt)
         {

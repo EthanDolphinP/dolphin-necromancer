@@ -7,7 +7,8 @@ namespace Necro
 {
     public partial class GameUI
     {
-        enum WbTab { Raise, Graft, Runes, Enchant, Infuse, Doctrine, Transmigrate, Fuse, Necromancer }
+        enum WbTab { Raise, Graft, Runes, Enchant, Infuse, Doctrine, Transmigrate, Fuse, Necromancer, Scrap }
+        int scrapArmedUid = -1; // two-step confirm: the uid of the undead whose Scrap was pressed once
 
         WbTab tab = WbTab.Raise;
         int selectedUid = -1;
@@ -209,6 +210,7 @@ namespace Necro
                 case WbTab.Transmigrate: if (Need(m)) TabTransmigrate(m); break;
                 case WbTab.Fuse: if (Need(m)) TabFuse(m); break;
                 case WbTab.Necromancer: TabNecro(); break;
+                case WbTab.Scrap: if (Need(m)) TabScrap(m); break;
             }
             GUILayout.EndScrollView();
             GUILayout.EndArea();
@@ -456,6 +458,40 @@ namespace Necro
                 GUI.enabled = true;
                 GUILayout.EndHorizontal();
             }
+        }
+
+        void TabScrap(UndeadRecipe m)
+        {
+            GUILayout.Label("Scrap " + m.name, h2);
+            GUILayout.Label("Break this undead down for materials. Half its raising cost and the soul essence you infused come back, plus some of what its enchants cost. Each graft has a " +
+                            (int)(Crafting.ScrapGraftChance * 100) + "% chance to survive and each rune " + (int)(Crafting.ScrapRuneChance * 100) + "%; the rest break. The body is rendered.", wrap);
+            GUILayout.Space(6);
+            GUILayout.Label("<b>Guaranteed:</b> " + Crafting.ScrapText(Crafting.ScrapValue(m)) + ", and the rendered body.", rich);
+            var chance = new List<string>();
+            foreach (var g in m.grafts) chance.Add(ContentLibrary.GetGraft(g)?.Name + " (" + (int)(Crafting.ScrapGraftChance * 100) + "%)");
+            foreach (var x in m.runes) chance.Add(ContentLibrary.GetRune(x)?.Name + " (" + (int)(Crafting.ScrapRuneChance * 100) + "%)");
+            GUILayout.Label("<b>By chance:</b> " + (chance.Count == 0 ? "nothing, it has no grafts or runes" : string.Join(", ", chance)), rich);
+            GUILayout.Label("<b>Lost:</b> Soul Level " + m.soulLevel + ", quirks, boons and its " + m.kills + " kills." +
+                            (m.fromPhylactery ? Col(" This soul came from the Phylactery and will be gone forever.", Color.red) : ""), rich);
+            GUILayout.Space(10);
+
+            var blocked = Crafting.ScrapBlocked(m);
+            if (blocked != null) { GUILayout.Label(blocked, wrap); return; }
+            if (scrapArmedUid != m.uid)
+            {
+                if (GUILayout.Button("Scrap", button, GUILayout.Width(160), GUILayout.Height(44))) { scrapArmedUid = m.uid; Changed(); }
+                return;
+            }
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(Col("Confirm scrap " + m.name, Color.red), button, GUILayout.Height(44)))
+            {
+                scrapArmedUid = -1;
+                string msg = Crafting.Scrap(m);
+                selectedUid = run.legion.Count > 0 ? run.legion[0].uid : -1;
+                Toast(msg);
+            }
+            if (GUILayout.Button("Keep it", button, GUILayout.Width(120), GUILayout.Height(44))) { scrapArmedUid = -1; Changed(); }
+            GUILayout.EndHorizontal();
         }
 
         void TabNecro()
