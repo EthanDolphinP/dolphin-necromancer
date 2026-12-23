@@ -16,7 +16,8 @@ namespace Necro
             string harvest = sp.harvestGrafts.Count > 0 ? string.Join(", ", sp.harvestGrafts.Select(g => ContentLibrary.GetGraft(g)?.Name ?? g)) : "nothing";
             return "<b>" + c.Label + "</b>  " + Col("(weight " + c.Weight + ")", Muted) +
                    "\nBody strength x" + Num.F(Balance.GradeMult(c.grade) * c.vigor) + "   Stability " + (sp.stability + Balance.GradeStability(c.grade)) +
-                   "   Parts: " + harvest;
+                   "   Parts: " + harvest +
+                   "\n" + Col(ContentLibrary.NatureLine(sp), Gold) + "\n" + Col(ContentLibrary.FitsLine(sp), Muted);
         }
 
         void DrawScavenge()
@@ -38,7 +39,7 @@ namespace Necro
             foreach (var c in gm.scavenge.ToList())
             {
                 GUILayout.BeginHorizontal(box);
-                GUILayout.Label(CorpseLine(c), rich, GUILayout.Width(listRect.width - 470));
+                TipLabel(CorpseLine(c), ContentLibrary.NatureTip(c.Species), rich, GUILayout.Width(listRect.width - 500));
                 GUI.enabled = run.CartFits(c);
                 if (GUILayout.Button("Take", button, GUILayout.Width(100), GUILayout.Height(48)))
                 {
@@ -67,6 +68,7 @@ namespace Necro
                 }
                 GUILayout.EndHorizontal();
             }
+            CatchTip();
             GUILayout.EndScrollView();
             GUILayout.EndArea();
 
@@ -136,6 +138,7 @@ namespace Necro
                     {
                         var res = StatResolver.Resolve(r);
                         string txt = "<size=20><b>" + r.name + "</b></size>\n" + r.Describe + "\nSoul Level " + r.soulLevel +
+                                     "   " + Col(ContentLibrary.FitLabel(res.fit) + " fit", ContentLibrary.FitColor(res.fit)) + "   " + res.archetype + (r.Species.perks.Count > 0 ? ", " + string.Join(", ", r.Species.perks.Select(ContentLibrary.PerkName)) : "") +
                                      "\n\n" + StatsBlock(res) +
                                      "\n\nGrafts: " + (r.grafts.Count == 0 ? "none" : string.Join(", ", r.grafts.Select(g => ContentLibrary.GetGraft(g)?.Name))) +
                                      "\nRunes: " + (r.runes.Count == 0 ? "none" : string.Join(", ", r.runes.Select(g => ContentLibrary.GetRune(g)?.Name))) +
@@ -183,7 +186,7 @@ namespace Necro
                 var tgt = run.legion[altarTarget];
                 var muts = ContentLibrary.Quirks.Values.Where(q => q.isMutation && !tgt.quirks.Contains(q.Id)).ToList();
                 var good = muts.Where(m => m.isPositive).ToList();
-                var pickFrom = run.rng.NextDouble() < 0.7 && good.Count > 0 ? good : muts;
+                var pickFrom = (run.school == School.Fleshsculptor || run.rng.NextDouble() < 0.7) && good.Count > 0 ? good : muts;
                 string msg;
                 if (sac.HasQuirk("remembers")) msg = sac.name + " remembers its name and refuses the altar.";
                 else
@@ -245,7 +248,7 @@ namespace Necro
             Trade("<b>Fresh corpse</b> (Pristine, this biome)\n" + Num.F(corpseCost) + " Bone + " + Num.F(corpseCost) + " Flesh", run.bone >= corpseCost && run.flesh >= corpseCost, () =>
             {
                 var sp = ContentLibrary.SpeciesForFloor(run.floor).Pick(run.rng);
-                var c = new Corpse { speciesId = sp.Id, grade = Balance.RollGrade(run.rng, run.floor, run.dread, CorpseGrade.Pristine), vigor = Balance.CorpseVigor(run.floor), floor = run.floor };
+                var c = new Corpse { speciesId = sp.Id, grade = Crafting.BumpGrade(Balance.RollGrade(run.rng, run.floor, run.dread, CorpseGrade.Pristine), run), vigor = Balance.CorpseVigor(run.floor), floor = run.floor };
                 if (!run.CartFits(c)) { Toast("No room in the cart."); return; }
                 run.bone -= corpseCost; run.flesh -= corpseCost;
                 run.cart.Add(c);

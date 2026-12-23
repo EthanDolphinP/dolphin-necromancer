@@ -9,6 +9,8 @@ namespace Necro
     {
         enum WbTab { Raise, Graft, Runes, Enchant, Infuse, Doctrine, Transmigrate, Fuse, Necromancer, Scrap }
         int scrapArmedUid = -1; // two-step confirm: the uid of the undead whose Scrap was pressed once
+        Corpse fallenArmed;      // two-step confirm for scrapping one fallen undead's remains
+        bool fallenAllArmed;
 
         WbTab tab = WbTab.Raise;
         int selectedUid = -1;
@@ -51,8 +53,12 @@ namespace Necro
             GUILayout.BeginArea(new Rect(r.x + 8, r.y + 8, r.width - 16, r.height - 16));
             leftScroll = GUILayout.BeginScrollView(leftScroll);
 
+            GUILayout.BeginHorizontal();
             GUILayout.Label("Legion (" + run.legion.Count + ")", h2);
-            foreach (var m in run.legion.ToList())
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Sort: " + legionSort, legionSort != LegionSort.Order ? tinyOn : tiny, GUILayout.Width(118), GUILayout.Height(24))) { legionSort = Next(legionSort); Changed(); }
+            GUILayout.EndHorizontal();
+            foreach (var m in SortedLegion())
             {
                 bool on = m.uid == selectedUid;
                 if (GUILayout.Button((on ? Col("> ", Gold) : "") + ShortCard(m), on ? tabOn : button, GUILayout.Height(70)))
@@ -66,27 +72,70 @@ namespace Necro
                 GUILayout.Label("Fallen (" + run.fallen.Count + ")", h2);
                 foreach (var c in run.fallen.ToList())
                 {
+                    var rr = c.remains;
                     GUILayout.BeginHorizontal(box);
-                    GUILayout.Label(c.remains.name + "\n" + Col("Lv " + c.remains.soulLevel + " " + c.remains.Title, Muted), rich, GUILayout.Width(170));
-                    if (GUILayout.Button("Rebuild\n" + Num.F(Crafting.RebuildCost(c)) + " Bone", button, GUILayout.Height(44))) Toast(Crafting.Rebuild(c));
+                    TipLabel(rr.name + "\n" + Col("Lv " + rr.soulLevel + " " + rr.Title, Muted) + (rr.fromPhylactery ? Col(" *", Gold) : ""), Crafting.FallenScrapPreview(rr), rich, GUILayout.Width(128));
+                    if (fallenArmed == c)
+                    {
+                        if (GUILayout.Button(new GUIContent(Col("Confirm\nscrap", Color.red), Crafting.FallenScrapPreview(rr)), button, GUILayout.Width(84), GUILayout.Height(44)))
+                        { fallenArmed = null; Toast(Crafting.ScrapFallen(c)); }
+                        if (GUILayout.Button("Keep", button, GUILayout.Width(62), GUILayout.Height(44))) { fallenArmed = null; Changed(); }
+                    }
+                    else
+                    {
+                        if (GUILayout.Button("Rebuild\n" + Num.F(Crafting.RebuildCost(c)) + " Bone", button, GUILayout.Width(84), GUILayout.Height(44))) { fallenArmed = null; Toast(Crafting.Rebuild(c)); }
+                        if (GUILayout.Button(new GUIContent("Scrap", Crafting.FallenScrapPreview(rr)), button, GUILayout.Width(62), GUILayout.Height(44))) { fallenArmed = c; Changed(); }
+                    }
                     GUILayout.EndHorizontal();
+                    if (fallenArmed == c && rr.fromPhylactery) GUILayout.Label(Col("A Phylactery soul: scrapping it loses it forever.", Color.red), wrap);
+                }
+                if (run.fallen.Count > 1)
+                {
+                    if (!fallenAllArmed)
+                    {
+                        if (GUILayout.Button("Scrap all fallen", button, GUILayout.Height(30))) { fallenAllArmed = true; fallenArmed = null; Changed(); }
+                    }
+                    else
+                    {
+                        bool phyl = run.fallen.Any(f => f.remains.fromPhylactery);
+                        GUILayout.BeginHorizontal();
+                        if (GUILayout.Button(Col("Confirm: scrap all " + run.fallen.Count, Color.red), button, GUILayout.Height(30)))
+                        {
+                            fallenAllArmed = false;
+                            int n = 0;
+                            foreach (var f in run.fallen.ToList()) { Crafting.ScrapFallen(f); n++; }
+                            Toast("Scrapped the remains of " + n + " fallen undead.");
+                        }
+                        if (GUILayout.Button("Keep", button, GUILayout.Width(70), GUILayout.Height(30))) { fallenAllArmed = false; Changed(); }
+                        GUILayout.EndHorizontal();
+                        if (phyl) GUILayout.Label(Col("This includes a Phylactery soul: it will be lost forever.", Color.red), wrap);
+                    }
                 }
             }
 
             GUILayout.Space(10);
             GUILayout.Label("Bone Cart " + run.CartUsed + "/" + run.CartCapacity, h2);
-            for (int i = 0; i < run.cart.Count; i++)
+            if (run.cart.Count > 1)
             {
-                var c = run.cart[i];
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Sort: " + cartSort, cartSort != CartSort.Order ? tinyOn : tiny, GUILayout.Height(24))) { cartSort = Next(cartSort); Changed(); }
+                if (GUILayout.Button(cartSpecies == null ? "Species: All" : ContentLibrary.GetSpecies(cartSpecies).Name, cartSpecies != null ? tinyOn : tiny, GUILayout.Height(24))) { CycleCartSpecies(); Changed(); }
+                GUILayout.EndHorizontal();
+            }
+            foreach (var c in SortedCart())
+            {
+                int i = run.cart.IndexOf(c);
                 bool on = i == selectedCorpse;
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button((on ? Col("> ", Gold) : "") + c.Label + "  " + Col("x" + Num.F(Balance.GradeMult(c.grade) * c.vigor), Muted), on ? tabOn : button, GUILayout.Height(34)))
+                if (GUILayout.Button(new GUIContent((on ? Col("> ", Gold) : "") + c.Label + "  " + Col("x" + Num.F(Balance.GradeMult(c.grade) * c.vigor), Muted),
+                        c.Species.archetype + " · " + string.Join(", ", c.Species.perks.Select(ContentLibrary.PerkName)) + "\n" + ContentLibrary.FitsLine(c.Species)), on ? tabOn : button, GUILayout.Height(34)))
                 { selectedCorpse = on ? -1 : i; Changed(); }
                 if (GUILayout.Button("Render", button, GUILayout.Width(70), GUILayout.Height(34))) { selectedCorpse = -1; Toast(Crafting.Render(c)); }
                 GUILayout.EndHorizontal();
             }
             if (run.cart.Count == 0) GUILayout.Label("Empty.", small);
 
+            CatchTip();
             GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
@@ -115,6 +164,10 @@ namespace Necro
             GUILayout.Label(Col("  " + m.kills + " kills", Muted), rich);
             GUILayout.EndHorizontal();
             GUILayout.Label("<b>" + m.Describe + "</b>" + (m.fromPhylactery ? Col("  (Phylactery soul)", Gold) : ""), rich);
+            var sp = m.Species;
+            TipLabel(Col("Nature: ", Gold) + ContentLibrary.NatureLine(sp), ContentLibrary.NatureTip(sp), rich);
+            TipLabel("Fit as " + m.Type.Name + ": " + Col(ContentLibrary.FitLabel(res.fit) + " (x" + res.fit.ToString("0.00") + ")", ContentLibrary.FitColor(res.fit)) + "   " + Col(ContentLibrary.FitsLine(sp), Muted),
+                "A good fit gets more of the undead type's upsides, less of its downsides, and a little extra HP and Attack. A poor fit the reverse.", rich);
             GUILayout.Label(Col("Soul Level " + m.soulLevel, Sickly) + "    Next level: " + Num.F(Crafting.NextLevelCost(m)) + " essence    Soul power x" + Num.F(Balance.SoulPower(m.soulLevel)) +
                             (m.hungerStacks > 0 ? "    Hunger x" + (1 + 0.01 * m.hungerStacks).ToString("0.00") : ""), rich);
 
@@ -137,7 +190,7 @@ namespace Necro
             var sr = GUILayoutUtility.GetRect(r.width - 40, 22);
             float frac = res.stabilityMax <= 0 ? 1 : (float)res.stabilityUsed / res.stabilityMax;
             Bar(sr, Mathf.Min(1, frac), res.stabilityUsed > res.stabilityMax ? Color.red : new Color(0.6f, 0.5f, 0.9f));
-            GUI.Label(new Rect(sr.x + 6, sr.y, sr.width, sr.height), "Stability " + res.stabilityUsed + " / " + res.stabilityMax + (res.stabilityUsed > res.stabilityMax ? "  OVER: each new part may mutate it" : ""), small);
+            GUI.Label(new Rect(sr.x + 6, sr.y + 2, sr.width, sr.height), Col("Stability ", Color.white) + Col(res.stabilityUsed + " / " + res.stabilityMax, Color.white) + (res.stabilityUsed > res.stabilityMax ? Col("  OVER: each new part may mutate it", Color.white) : ""), small);
 
             // sockets
             var sockets = new List<string>();
@@ -149,11 +202,15 @@ namespace Necro
             }
             GUILayout.Label("Sockets: " + string.Join("   ", sockets), small);
 
-            GUILayout.Label("Tags: " + string.Join(", ", res.tagCounts.OrderByDescending(kv => kv.Value).Select(kv => kv.Key + (kv.Value > 1 ? " x" + kv.Value : ""))), wrap);
+            TipLabel("Tags: " + string.Join(", ", res.tagCounts.OrderByDescending(kv => kv.Value).Select(kv => kv.Key + (kv.Value > 1 ? " x" + kv.Value : ""))),
+                string.Join("\n", res.tagCounts.Keys.Select(ContentLibrary.TagDesc)), wrap);
             if (res.synergies.Count > 0)
                 GUILayout.Label(Col("Synergies: ", Gold) + string.Join("; ", res.synergies.Select(s => "<b>" + s.name + "</b> (" + s.description + ")")), rich);
             if (res.abilities.Count > 0)
-                GUILayout.Label("Abilities: " + string.Join(", ", res.abilities.Select(kv => kv.Key + (kv.Value > 1 ? " x" + kv.Value : ""))), wrap);
+                TipLabel("Abilities: " + string.Join(", ", res.abilities.Select(kv => { double p = res.Pot(kv.Key); return kv.Key + (Math.Abs(p - 1) > 0.01 ? " x" + p.ToString("0.##") : ""); })),
+                    string.Join("\n", res.abilities.Keys.Select(a => a + ": " + ContentLibrary.AbilityDesc(a))) + "\nThe number is its strength: more sources, and species or school multipliers, make it hit harder.", wrap);
+            if (sp.perks.Count > 0)
+                TipLabel("Perks: " + string.Join(", ", sp.perks.Select(ContentLibrary.PerkName)), string.Join("\n", sp.perks.Select(x => ContentLibrary.PerkName(x) + ": " + ContentLibrary.PerkDesc(x))), wrap);
             GUILayout.Label("Command load: " + res.commandLoad.ToString("0.0"), small);
 
             GUILayout.Space(6);
@@ -164,7 +221,8 @@ namespace Necro
                 var g = ContentLibrary.GetGraft(gid);
                 if (g == null) continue;
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("<b>" + g.Name + "</b> [" + g.socket + "] " + Col(string.Join(", ", g.modifiers.Select(x => x.ToString())), Muted), rich, GUILayout.Width(r.width - 160));
+                double k = StatResolver.PartMult(m, g);
+                TipLabel("<b>" + g.Name + "</b> [" + g.socket + "] " + Col(string.Join(", ", g.modifiers.Select(x => StatResolver.Scale(x, k).ToString())), Muted) + MultNote(m, g), PartTip(g), rich, GUILayout.Width(r.width - 160));
                 if (GUILayout.Button("Rip out", button, GUILayout.Width(90))) Toast(Crafting.RemoveGraft(m, gid));
                 GUILayout.EndHorizontal();
             }
@@ -180,6 +238,7 @@ namespace Necro
                 GUILayout.Label(string.Join(", ", m.boons.Select(x => ContentLibrary.GetQuirk(x)?.Name ?? x)), wrap);
             }
 
+            CatchTip();
             GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
@@ -212,6 +271,7 @@ namespace Necro
                 case WbTab.Necromancer: TabNecro(); break;
                 case WbTab.Scrap: if (Need(m)) TabScrap(m); break;
             }
+            CatchTip();
             GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
@@ -234,13 +294,15 @@ namespace Necro
             }
             GUILayout.Label("Body: <b>" + c.Label + "</b>", rich);
             if (c.remains != null) { GUILayout.Label("These are remains. Rebuild them from the Fallen list.", wrap); return; }
+            TipLabel(Col("Nature: ", Gold) + ContentLibrary.NatureLine(c.Species), ContentLibrary.NatureTip(c.Species), rich);
 
             foreach (var t in ContentLibrary.Types.Values.Where(t => !t.hidden))
             {
                 bool unlocked = run.unlockedTypes.Contains(t.Id);
                 bool on = selectedType == t.Id;
                 GUI.enabled = unlocked;
-                string txt = "<b>" + t.Name + "</b>  " + Col(unlocked ? Crafting.CostText(t) : "locked: find a tome", unlocked ? Muted : Color.gray) + "\n" + t.description;
+                float fit = c.Species.FitFor(t.Id);
+                string txt = "<b>" + t.Name + "</b>  " + Col(ContentLibrary.FitLabel(fit) + " fit", ContentLibrary.FitColor(fit)) + "  " + Col(unlocked ? Crafting.CostText(t) : "locked: find a tome", unlocked ? Muted : Color.gray) + "\n" + t.description;
                 if (GUILayout.Button((on ? Col("> ", Gold) : "") + txt, on ? tabOn : button, GUILayout.Height(50))) { selectedType = t.Id; Changed(); }
                 GUI.enabled = true;
             }
@@ -249,7 +311,9 @@ namespace Necro
             var preview = new UndeadRecipe { speciesId = c.speciesId, typeId = ty.Id, grade = c.grade, vigor = c.vigor, name = "preview" };
             GUILayout.Space(6);
             GUILayout.Label("Preview: " + preview.Describe, h2);
-            GUILayout.Label(StatsBlock(StatResolver.Resolve(preview)), box);
+            var pres = StatResolver.Resolve(preview);
+            GUILayout.Label("Fit: " + Col(ContentLibrary.FitLabel(pres.fit) + " (x" + pres.fit.ToString("0.00") + ")", ContentLibrary.FitColor(pres.fit)) + "   " + Col(ContentLibrary.FitsLine(c.Species), Muted), rich);
+            GUILayout.Label(StatsBlock(pres), box);
             GUI.enabled = run.unlockedTypes.Contains(ty.Id) && Crafting.CanAffordRaise(ty);
             if (GUILayout.Button("RAISE (" + Crafting.CostText(ty) + ")", bigButton, GUILayout.Height(50)))
             {
@@ -264,16 +328,26 @@ namespace Necro
         void TabGraft(UndeadRecipe m)
         {
             GUILayout.Label("Graft body parts onto " + m.name, h2);
-            GUILayout.Label("Parts fill their socket type, then spare wild sockets (from grade and boons). Harvest corpses to get more.", small);
-            if (run.parts.Count == 0) GUILayout.Label("You carry no parts.", label);
-            foreach (var kv in run.parts.ToList())
+            GUILayout.Label("Parts fill their socket type, then spare wild sockets (from grade and boons). The last line shows what each part would change on " + m.name + ".", small);
+            if (run.parts.Count == 0) { GUILayout.Label("You carry no parts. Harvest corpses to get some.", label); return; }
+            var all = run.parts.Keys.Select(ContentLibrary.GetGraft).Where(g => g != null).ToList();
+            SortBar(PartSort.Name, PartSort.Socket, PartSort.Stability, PartSort.Tag, PartSort.Stat);
+            FilterBar(true, true, all.SelectMany(g => SingleTags(g.tags)));
+            var now = Current(m);
+            Resolved After(GraftDef g) => PreviewWith(m, "g:" + g.Id, c => c.grafts.Add(g.Id));
+            var list = all.Where(g => PassFilters(g) && (socketFilter < 0 || (int)g.socket == socketFilter) && (!fitsOnly || StatResolver.CanFitGraft(m, g))).ToList();
+            list = SortParts(list, After);
+            if (list.Count == 0) GUILayout.Label("Nothing matches the filters.", small);
+            foreach (var g in list)
             {
-                var g = ContentLibrary.GetGraft(kv.Key);
-                if (g == null) continue;
+                int n = run.parts.TryGetValue(g.Id, out var cnt) ? cnt : 0;
                 bool fits = StatResolver.CanFitGraft(m, g);
                 GUILayout.BeginHorizontal(box);
-                GUILayout.Label("<b>" + g.Name + "</b> x" + kv.Value + "  [" + g.socket + ", " + g.stabilityCost + " Stability]\n" + g.description +
-                                "\n" + Col(string.Join(", ", g.modifiers.Select(x => x.ToString()).Concat(g.abilities.Select(a => a.ToString()))) + "   Tags: " + g.tags, Muted), rich);
+                GUILayout.BeginVertical();
+                GUILayout.Label("<b>" + g.Name + "</b> x" + n + "  [" + g.socket + ", " + g.stabilityCost + " Stability]" + MultNote(m, g), rich);
+                TipLabel(g.description + "\n" + Col(string.Join(", ", g.modifiers.Select(x => x.ToString()).Concat(g.abilities.Select(a => a.ToString()))) + "   Tags: " + g.tags, Muted), PartTip(g), rich);
+                GUILayout.Label(DeltaText(now, After(g)), rich);
+                GUILayout.EndVertical();
                 GUI.enabled = fits;
                 if (GUILayout.Button(fits ? "Graft" : "No socket", button, GUILayout.Width(100), GUILayout.Height(56))) Toast(Crafting.AddGraft(m, g.Id));
                 GUI.enabled = true;
@@ -288,14 +362,26 @@ namespace Necro
             GUI.enabled = run.runeFragments >= 3;
             if (GUILayout.Button("Fuse 3 fragments into a random rune (" + run.runeFragments + " owned)", button, GUILayout.Height(36))) Toast(Crafting.RuneFromFragments());
             GUI.enabled = true;
-            if (run.runes.Count == 0) GUILayout.Label("You carry no runes.", label);
-            foreach (var kv in run.runes.ToList())
+            if (run.runes.Count == 0) { GUILayout.Label("You carry no runes.", label); return; }
+            var all = run.runes.Keys.Select(ContentLibrary.GetRune).Where(x => x != null).ToList();
+            SortBar(PartSort.Name, PartSort.Stability, PartSort.Rarity, PartSort.Tag, PartSort.Stat);
+            FilterBar(false, m != null, all.SelectMany(x => SingleTags(x.tags)), "New only");
+            var now = m != null ? Current(m) : null;
+            Resolved After(RuneDef x) => m == null ? null : PreviewWith(m, "r:" + x.Id, c => { if (!c.runes.Contains(x.Id)) c.runes.Add(x.Id); });
+            var list = all.Where(x => PassFilters(x) && (!fitsOnly || m == null || !m.runes.Contains(x.Id))).ToList();
+            list = SortParts(list, After);
+            if (list.Count == 0) GUILayout.Label("Nothing matches the filters.", small);
+            foreach (var rd in list)
             {
-                var rd = ContentLibrary.GetRune(kv.Key);
-                if (rd == null) continue;
+                int n = run.runes.TryGetValue(rd.Id, out var cnt) ? cnt : 0;
+                bool has = m != null && m.runes.Contains(rd.Id);
                 GUILayout.BeginHorizontal(box);
-                GUILayout.Label("<b>" + rd.Name + "</b> x" + kv.Value + "  [" + rd.stabilityCost + " Stability]\n" + rd.description, rich);
-                GUI.enabled = m != null && !m.runes.Contains(rd.Id);
+                GUILayout.BeginVertical();
+                GUILayout.Label("<b>" + rd.Name + "</b> x" + n + "  [" + rd.stabilityCost + " Stability, rarity " + rd.rarity + "]" + (m != null ? MultNote(m, rd) : ""), rich);
+                TipLabel(rd.description + (rd.tags != Tag.None ? "  " + Col("Tags: " + rd.tags, Muted) : ""), PartTip(rd), rich);
+                if (m != null) GUILayout.Label(has ? Col(m.name + " already bears it", Muted) : DeltaText(now, After(rd)), rich);
+                GUILayout.EndVertical();
+                GUI.enabled = m != null && !has;
                 if (GUILayout.Button("Carve", button, GUILayout.Width(100), GUILayout.Height(48))) Toast(Crafting.CarveRune(m, rd.Id));
                 GUI.enabled = true;
                 GUILayout.EndHorizontal();
@@ -306,12 +392,25 @@ namespace Necro
         {
             GUILayout.Label("Enchant " + m.name, h2);
             GUILayout.Label("Paid in elemental essence, rendered from corpses of that element.", small);
-            foreach (var e in ContentLibrary.Enchants.Values)
+            var all = ContentLibrary.Enchants.Values.ToList();
+            SortBar(PartSort.Name, PartSort.Cost, PartSort.Tag, PartSort.Stat);
+            FilterBar(false, true, all.SelectMany(e => SingleTags(e.tags)), "Affordable");
+            var now = Current(m);
+            Resolved After(EnchantDef e) => PreviewWith(m, "e:" + e.Id, c => { if (!c.enchants.Contains(e.Id)) c.enchants.Add(e.Id); });
+            var list = all.Where(e => PassFilters(e) && (!fitsOnly || (!m.enchants.Contains(e.Id) && run.Elem(e.element) >= Crafting.EnchantCost(m, e)))).ToList();
+            list = SortParts(list, After, e => Crafting.EnchantCost(m, e) - run.Elem(e.element));
+            if (fitsOnly) GUILayout.Label("Showing only enchants you can afford now.", small);
+            if (list.Count == 0) GUILayout.Label("Nothing matches the filters.", small);
+            foreach (var e in list)
             {
                 double cost = Crafting.EnchantCost(m, e);
                 bool has = m.enchants.Contains(e.Id);
                 GUILayout.BeginHorizontal(box);
-                GUILayout.Label("<b>" + e.Name + "</b>  " + Col(Num.F(cost) + " " + e.element + " (have " + Num.F(run.Elem(e.element)) + ")", Muted) + "\n" + e.description, rich);
+                GUILayout.BeginVertical();
+                GUILayout.Label("<b>" + e.Name + "</b>  " + Col(Num.F(cost) + " " + e.element + " (have " + Num.F(run.Elem(e.element)) + ")", Muted) + MultNote(m, e), rich);
+                TipLabel(e.description, PartTip(e), rich);
+                GUILayout.Label(has ? Col("Applied", Muted) : DeltaText(now, After(e)), rich);
+                GUILayout.EndVertical();
                 GUI.enabled = !has && run.Elem(e.element) >= cost;
                 if (GUILayout.Button(has ? "Applied" : "Enchant", button, GUILayout.Width(100), GUILayout.Height(48))) Toast(Crafting.Enchant(m, e));
                 GUI.enabled = true;
@@ -447,7 +546,8 @@ namespace Necro
         void TabFuse(UndeadRecipe m)
         {
             GUILayout.Label("Fuse into " + m.name, h2);
-            GUILayout.Label("Sacrifice another undead. " + m.name + " absorbs 60% of the essence spent on it (as Soul Levels) and inherits one of its runes or grafts. Other grafts return to your satchel.", wrap);
+            bool binder = run.school == School.Soulbinder;
+            GUILayout.Label("Sacrifice another undead. " + m.name + " absorbs " + (binder ? "90%" : "60%") + " of the essence spent on it (as Soul Levels) and inherits " + (binder ? "two" : "one") + " of its runes or grafts. Other grafts return to your satchel.", wrap);
             foreach (var o in run.legion.ToList())
             {
                 if (o == m) continue;

@@ -32,6 +32,14 @@ namespace Necro
 
         float thinkT, atkCd;
         bool dived, usedUndying;
+
+        // archetype state: how this body fights (doctrine still chooses who)
+        public Archetype arch = Archetype.Brawler;
+        public double critBonusOnce;     // assassin: extra crit chance on the strike after a dash
+        float backT, holdT, auraT, flankSign = 1f, swarmAng;
+        bool dashing;
+        Vector2 backDir;
+        Unit supportAlly;
         double poisonDps, burnDps, bleedDps;
         float poisonT, burnT, bleedT, chillT;
 
@@ -70,8 +78,15 @@ namespace Necro
             ranged = res.ranged;
             size = res.size * (isBoss ? 1.5f : 1f);
             atkCd = Random.Range(0.1f, 0.6f);
+            arch = res.archetype;
+            if (arch == Archetype.Artillery && !ranged) arch = Archetype.Brawler;
+            if (arch == Archetype.Tank) { move *= 0.85; if (t == Team.Legion) holdT = 10f; }
+            flankSign = Random.value < 0.5f ? -1f : 1f;
+            swarmAng = Random.Range(0f, Mathf.PI * 2f);
             BuildVisual();
         }
+
+        public bool HasPerk(Perk p) => res != null && res.HasPerk(p);
 
         public void InitNecro(BattleManager manager, RunState run)
         {
@@ -165,6 +180,17 @@ namespace Necro
             berserkT -= dt;
             thinkT -= dt;
             atkCd -= dt;
+            backT -= dt;
+            holdT -= dt;
+            if (HasPerk(Perk.FrostHide))
+            {
+                auraT -= dt;
+                if (auraT <= 0)
+                {
+                    auraT = 1f;
+                    foreach (var o in bm.NearbyOpponents(this, Pos, 1.4f + size * 0.4f, null)) o.ApplyChill(1.2f);
+                }
+            }
 
             if (thinkT <= 0 || target == null || !target.Alive)
             {
@@ -201,15 +227,65 @@ namespace Necro
                     t = EvalRule(rules[i]);
                     if (t != null || retreating) break;
                 }
-                if (t == null && !retreating) t = bm.WeightedPick(this);
+                if (t == null && !retreating) t = ArchetypePick() ?? bm.WeightedPick(this);
             }
             else
             {
                 // enemies keep a target for a while, then reroll: luck lives in the roll
                 if (target != null && target.Alive && Random.value < 0.55f) return;
-                t = bm.WeightedPick(this);
+                t = (Random.value < 0.7f ? ArchetypePick() : null) ?? bm.WeightedPick(this);
             }
             target = t;
+        }
+
+        /// <summary>The archetype's own target preference, used when doctrine has nothing to say. Never picks the necromancer.</summary>
+        Unit ArchetypePick()
+        {
+            var foes = bm.Opponents(team);
+            Unit best = null;
+            double bs = double.MinValue;
+            double maxThreat = 0.0001;
+            foreach (var f in foes) if (f.Alive) maxThreat = Math.Max(maxThreat, f.Threat);
+            supportAlly = null;
+            if (arch == Archetype.Support)
+            {
+                foreach (var a in bm.Allies(team))
+                    if (a.Alive && a != this && a.HpFrac < 0.95 && (supportAlly == null || a.HpFrac < supportAlly.HpFrac)) supportAlly = a;
+                if (supportAlly == null) return null;
+            }
+            foreach (var f in foes)
+            {
+                if (f == null || !f.Alive || f.isNecro) continue;
+                float d = (f.Pos - Pos).magnitude;
+                double sc;
+                switch (arch)
+                {
+                    case Archetype.Assassin: sc = (1 - f.HpFrac) * 2 + (f.ranged ? 1.5 : 0) - d * 0.12; break;
+                    case Archetype.Berserker: sc = f.Threat / maxThreat * 2.5 + (f.isBoss || f.isElite ? 0.5 : 0) - d * 0.1; break;
+                    case Archetype.Flyer: sc = (f.ranged ? 1.5 : 0) + (team == Team.Legion ? f.Pos.x : -f.Pos.x) * 0.15 - d * 0.03; break;
+                    case Archetype.Support: sc = -(f.Pos - supportAlly.Pos).magnitude; break;
+                    default: return null;
+                }
+                sc += Random.value * 0.5;
+                if (sc > bs) { bs = sc; best = f; }
+            }
+            return best;
+        }
+
+        /// <summary>Shriek: drop the current target and turn on someone other than the shrieker.</summary>
+        public void ForceRetarget(Unit not)
+        {
+            Unit best = null;
+            float bd = float.MaxValue;
+            foreach (var f in bm.Opponents(team))
+            {
+                if (f == null || !f.Alive || f == not || (f.isNecro && team == Team.Enemy && !isHunter)) continue;
+                float d = (f.Pos - Pos).sqrMagnitude;
+                if (d < bd) { bd = d; best = f; }
+            }
+            if (best == null) return;
+            target = best;
+            thinkT = 2f;
         }
 
         Unit EvalRule(Rule rule)
@@ -298,11 +374,95 @@ namespace Necro
                     return;
                 }
 
-                if (dist > reach) desired = d.normalized;
-                else
+                Vector2 dir = d / Mathf.Max(0.001f, dist);
+                bool inReach = dist <= reach;
+                switch (arch)
                 {
-                    if (ranged && dist < reach * 0.35f) desired = -d.normalized * 0.6f;
-                    if (atkCd <= 0) Attack(target);
+                    case Archetype.Assassin:
+                        if (backT > 0) desired = backDir * 0.6f;
+                        else if (!inReach)
+                        {
+                            desired = dir;
+                            if (dist < reach + 3f) { speedMult *= 2.5f; dashing = true; }
+                        }
+                        else if (atkCd <= 0)
+                        {
+                            if (dashing) critBonusOnce = 40;
+                            dashing = false;
+                            Attack(target);
+                            backT = Random.Range(1f, 1.5f);
+                            backDir = (-dir + Random.insideUnitCircle * 0.4f).normalized;
+                        }
+                        break;
+                    case Archetype.Skirmisher:
+                        if (backT > 0) desired = backDir * 0.7f;
+                        else if (!inReach) desired = dir;
+                        else if (atkCd <= 0)
+                        {
+                            Attack(target);
+                            backT = 0.45f;
+                            backDir = (-dir + Random.insideUnitCircle * 0.3f).normalized;
+                        }
+                        break;
+                    case Archetype.Swarmer:
+                        if (!inReach)
+                        {
+                            // close in on a slot around the target so the pack surrounds it
+                            var slot = target.Pos + new Vector2(Mathf.Cos(swarmAng), Mathf.Sin(swarmAng)) * reach * 0.85f;
+                            var to = slot - Pos;
+                            desired = dist > reach + 2.5f || to.magnitude < 0.15f ? dir : to.normalized;
+                        }
+                        else if (atkCd <= 0) Attack(target);
+                        break;
+                    case Archetype.Artillery:
+                    {
+                        var close = bm.Nearest(this, bm.Opponents(team), 2f);
+                        if (close != null) desired = (Pos - close.Pos).normalized;
+                        else if (!inReach) desired = dir;
+                        else if (dist < reach * 0.7f) desired = -dir * 0.5f;
+                        if (inReach && atkCd <= 0) Attack(target);
+                        break;
+                    }
+                    case Archetype.Flyer:
+                        if (!inReach)
+                        {
+                            desired = dir;
+                            if (dist > reach + 2f) desired = (dir + new Vector2(-dir.y, dir.x) * flankSign * 0.6f).normalized;
+                        }
+                        else if (atkCd <= 0) Attack(target);
+                        break;
+                    case Archetype.Tank:
+                        if (holdT > 0 && !inReach && bm.necro != null && bm.necro.Alive)
+                        {
+                            // hold the line in front of the necromancer until something comes close
+                            var hold = bm.necro.Pos + (target.Pos - bm.necro.Pos).normalized * 3.5f;
+                            if ((target.Pos - hold).magnitude > 4f)
+                            {
+                                var to = hold - Pos;
+                                if (to.magnitude > 0.4f) desired = to.normalized;
+                                break;
+                            }
+                        }
+                        if (!inReach) desired = dir;
+                        else if (atkCd <= 0) Attack(target);
+                        break;
+                    case Archetype.Support:
+                        if (!inReach && supportAlly != null && supportAlly.Alive && (supportAlly.Pos - Pos).magnitude > 3f) desired = (supportAlly.Pos - Pos).normalized;
+                        else if (!inReach) desired = dir;
+                        else
+                        {
+                            if (ranged && dist < reach * 0.35f) desired = -dir * 0.6f;
+                            if (atkCd <= 0) Attack(target);
+                        }
+                        break;
+                    default:
+                        if (!inReach) desired = dir;
+                        else
+                        {
+                            if (ranged && dist < reach * 0.35f) desired = -dir * 0.6f;
+                            if (atkCd <= 0) Attack(target);
+                        }
+                        break;
                 }
             }
             else if (isNecro)
@@ -319,7 +479,7 @@ namespace Necro
                 if (close != null) desired = (Pos - close.Pos).normalized;
             }
 
-            Vector2 sep = bm.Separation(this);
+            Vector2 sep = arch == Archetype.Flyer ? Vector2.zero : bm.Separation(this);
             Vector2 p = Pos + (desired * (float)move * speedMult + sep * 2.2f) * dt;
             p.x = Mathf.Clamp(p.x, bm.arena.xMin + 0.3f, bm.arena.xMax - 0.3f);
             p.y = Mathf.Clamp(p.y, bm.arena.yMin + 0.3f, bm.arena.yMax - 0.6f);
@@ -331,6 +491,7 @@ namespace Necro
         void Attack(Unit t)
         {
             double spd = aspd * (chillT > 0 ? 0.6 : 1.0) * FrenzyMult * bm.RallyMult(team);
+            if (arch == Archetype.Berserker) spd *= 1.0 + (1.0 - HpFrac) * 0.8;
             atkCd = (float)(1.0 / Math.Max(0.1, spd));
             lungeDir = (t.Pos - Pos).normalized;
             lungeT = 0.12f;
@@ -349,10 +510,12 @@ namespace Necro
                 }
             }
 
+            if (HasPerk(Perk.FireBreath)) bm.FireBreath(this, t);
+
             if (res.Has(Ability.Echo))
             {
                 double pct = res.HasTag(Tag.Flying) ? 0.6 : 0.35;
-                StartCoroutine(EchoHit(t, pct * res.Count(Ability.Echo)));
+                StartCoroutine(EchoHit(t, pct * res.Pot(Ability.Echo)));
             }
 
             if (res.Has(Ability.HealAllies))
@@ -360,7 +523,7 @@ namespace Necro
                 Unit hurt = null;
                 foreach (var a in bm.Allies(team))
                     if (a.Alive && a != this && (a.Pos - Pos).sqrMagnitude < 25 && (hurt == null || a.HpFrac < hurt.HpFrac)) hurt = a;
-                if (hurt != null && hurt.HpFrac < 1) hurt.Heal(atk * 0.6 * res.Count(Ability.HealAllies));
+                if (hurt != null && hurt.HpFrac < 1) hurt.Heal(atk * 0.6 * res.Pot(Ability.HealAllies));
             }
         }
 
@@ -407,7 +570,12 @@ namespace Necro
         public void ApplyPoison(double dps, float dur) { if (poisonT <= 0) bm.OnStatus(this, StatusFx.Poison); poisonDps = Math.Max(poisonDps, dps); poisonT = Mathf.Max(poisonT, dur); }
         public void ApplyBurn(double dps, float dur) { if (burnT <= 0) bm.OnStatus(this, StatusFx.Burn); burnDps = Math.Max(burnDps, dps); burnT = Mathf.Max(burnT, dur); }
         public void ApplyBleed(double dps, float dur) { bleedDps = Math.Max(bleedDps, dps); bleedT = Mathf.Max(bleedT, dur); }
-        public void ApplyChill(float dur) { if (chillT <= 0) bm.OnStatus(this, StatusFx.Frost); chillT = Mathf.Max(chillT, dur); }
+        public void ApplyChill(float dur, bool quiet = false)
+        {
+            if (HasPerk(Perk.FrostHide)) return;
+            if (chillT <= 0 && !quiet) bm.OnStatus(this, StatusFx.Frost);
+            chillT = Mathf.Max(chillT, dur);
+        }
 
         void TickStatuses(float dt)
         {

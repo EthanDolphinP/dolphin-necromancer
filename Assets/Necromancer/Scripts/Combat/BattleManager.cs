@@ -12,6 +12,7 @@ namespace Necro
         public Vector2 pos;
         public SpriteRenderer sr;
         public double bodyHp;
+        public bool bonePile; // Bonecaller: what a fallen skeleton leaves. Explodable, not raisable or lootable.
     }
 
     public class FloatText
@@ -36,6 +37,7 @@ namespace Necro
         public readonly List<FloatText> texts = new List<FloatText>();
         public readonly List<UndeadRecipe> fallenRecipes = new List<UndeadRecipe>();
         public readonly List<UndeadRecipe> destroyed = new List<UndeadRecipe>();
+        public readonly List<UndeadRecipe> recruits = new List<UndeadRecipe>(); // Plaguelord: enemies that joined for good
 
         public Unit necro;
         public Rect arena = new Rect(-11f, -6f, 22f, 12f);
@@ -118,6 +120,8 @@ namespace Necro
 
             i = 0;
             foreach (var spec in specs) SpawnEnemy(spec, i++, false);
+            ApplyTeamPerks(legion);
+            ApplyTeamPerks(enemies);
 
             double load = run.Load;
             loadRatio = load / Math.Max(0.1, run.Command);
@@ -131,6 +135,19 @@ namespace Necro
             var cam = Camera.main;
             if (cam != null) cam.backgroundColor = biome.ground * 0.6f;
             Gfx.BuildGround(transform, arena, ContentLibrary.BiomeIndex(run.floor), run.floor, (int)node);
+        }
+
+        /// <summary>Mob: three or more of them on one side make each stronger.</summary>
+        void ApplyTeamPerks(List<Unit> side)
+        {
+            int mob = side.Count(u => u.HasPerk(Perk.Mob));
+            if (mob < 3) return;
+            double m = 1 + Math.Min(0.3, 0.04 * mob);
+            foreach (var u in side)
+            {
+                if (!u.HasPerk(Perk.Mob)) continue;
+                u.maxHp *= m; u.hp = u.maxHp; u.atk *= m;
+            }
         }
 
         Unit Spawn(string n, Vector2 pos)
@@ -152,7 +169,7 @@ namespace Necro
             double hpMult = spec.boss ? Balance.BossHpMult(run.floor) : spec.elite ? 3 : spec.hunter ? 1.5 : 1;
             double atkMult = spec.boss ? Balance.BossAtkMult(run.floor) : spec.elite ? 1.5 : spec.hunter ? 1.6 : 1;
             u.Init(this, Team.Enemy, spec.recipe, hpMult, atkMult);
-            u.sourceCorpse = new Corpse { speciesId = spec.recipe.speciesId, grade = spec.recipe.grade, vigor = Balance.CorpseVigor(run.floor) * (1 + run.dread / 300.0), floor = run.floor };
+            u.sourceCorpse = new Corpse { speciesId = spec.recipe.speciesId, grade = Crafting.BumpGrade(spec.recipe.grade, run), vigor = Balance.CorpseVigor(run.floor) * (1 + run.dread / 300.0), floor = run.floor };
             enemies.Add(u);
             return u;
         }
@@ -213,6 +230,7 @@ namespace Necro
                 if (f.isNecro && from.team == Team.Enemy && !from.isHunter && guards > 0 && d > 4f) continue;
                 double w = 0.15 + 2.0 / (1.0 + d * 0.5) + (1 - f.HpFrac) * 0.6 + (f.ranged ? 0.25 : 0) + f.Threat / maxThreat * 0.3 + Random.value * 0.6;
                 if (f.isNecro) w *= from.isHunter ? 6 : 0.35;
+                if (f.arch == Archetype.Tank) w *= 1.35; // tanks draw attention
                 w = w * w;
                 weights.Add((f, w));
                 total += w;
@@ -274,16 +292,19 @@ namespace Necro
         public void DealDamage(Unit src, Unit dst, double amt, bool melee, bool proc)
         {
             if (dst == null || !dst.Alive) return;
-            if (Random.value * 100 < dst.dodge)
+            if (Random.value * 100 < dst.dodge && (src == null || !src.HasPerk(Perk.ArcaneSight)))
             {
                 AddText(dst.Pos, "dodge", new Color(0.7f, 0.7f, 0.7f), 0.8f);
                 if (A != null && !proc) Sfx(A.sfxDodge, 0.4f);
                 return;
             }
-            bool crit = src != null && Random.value * 100 < src.crit;
-            if (crit) amt *= 2;
+            bool crit = src != null && Random.value * 100 < src.crit + (proc ? 0 : src.critBonusOnce);
+            if (src != null && !proc) src.critBonusOnce = 0;
+            if (crit && !dst.HasPerk(Perk.Carapace)) amt *= src.HasPerk(Perk.ScytheMaster) ? 2.6 : 2;
+            amt *= PerkDamageMult(src, dst, melee, proc);
 
             double arm = dst.armor;
+            if (src != null && src.HasPerk(Perk.ArcaneSight)) arm *= 0.7;
             if (src != null && src.res != null && src.res.Has(Ability.ArmorPierce))
             {
                 arm *= 0.25;
@@ -327,16 +348,61 @@ namespace Necro
             if (!proc && src != null) OnHitEffects(src, dst, amt, melee);
         }
 
+        /// <summary>Species perks that change how much a hit deals.</summary>
+        double PerkDamageMult(Unit src, Unit dst, bool melee, bool proc)
+        {
+            double m = 1;
+            if (src != null && src.res != null)
+            {
+                if (src.HasPerk(Perk.Pack))
+                {
+                    int n = 0;
+                    foreach (var a in Allies(src.team))
+                        if (a != src && a.Alive && a.recipe != null && src.recipe != null && a.recipe.speciesId == src.recipe.speciesId && (a.Pos - src.Pos).sqrMagnitude < 9f) n++;
+                    m *= 1 + 0.06 * Math.Min(8, n);
+                }
+                if (src.HasPerk(Perk.PackHunter))
+                    foreach (var a in Allies(src.team))
+                        if (a != src && a.Alive && a.target == dst) { m *= 1.3; break; }
+                if (dst.HasPerk(Perk.Regenerator) && (src.res.HasTag(Tag.Fire) || src.res.Has(Ability.Burn))) m *= 1.5;
+            }
+            if (!melee && !proc && dst.HasPerk(Perk.Bulwark)) m *= 0.85;
+            return m;
+        }
+
+        /// <summary>Fire Breath: the attack also scorches enemies in a short cone past the target.</summary>
+        public void FireBreath(Unit src, Unit tgt)
+        {
+            if (tgt == null) return;
+            Vector2 dir = (tgt.Pos - src.Pos).normalized;
+            bool any = false;
+            foreach (var o in NearbyOpponents(src, tgt.Pos, 1.8f, tgt))
+            {
+                Vector2 to = o.Pos - tgt.Pos;
+                if (to.sqrMagnitude > 0.01f && Vector2.Angle(dir, to) > 60f) continue;
+                DealDamage(src, o, src.atk * 0.35, false, true);
+                any = true;
+            }
+            if (any && A != null) Fx(A.fxBurn, tgt.Pos + dir * 0.6f, 0.8f);
+        }
+
         void OnHitEffects(Unit src, Unit dst, double amt, bool melee)
         {
             var r = src.res;
             if (r == null) return;
             if (r.Has(Ability.Infect) && src.team == Team.Legion) dst.infected = true;
-            if (r.Has(Ability.Poison)) dst.ApplyPoison(src.atk * 0.15 * r.Count(Ability.Poison), 4f);
-            if (r.Has(Ability.Burn)) dst.ApplyBurn(src.atk * 0.2 * r.Count(Ability.Burn), 3f);
+            bool venom = src.HasPerk(Perk.VenomGlands);
+            if (r.Has(Ability.Poison)) dst.ApplyPoison(src.atk * 0.15 * r.Pot(Ability.Poison) * (venom ? 1.6 : 1), venom ? 6f : 4f);
+            if (r.Has(Ability.Burn)) dst.ApplyBurn(src.atk * 0.2 * r.Pot(Ability.Burn) * (dst.HasPerk(Perk.Regenerator) ? 1.5 : 1), 3f);
             if (r.Has(Ability.Chill)) dst.ApplyChill(2f);
-            if (r.Has(Ability.Bleed)) dst.ApplyBleed(src.atk * 0.12 * r.Count(Ability.Bleed), 5f);
-            if (r.Has(Ability.Knockback) && dst.Alive && !dst.isBoss)
+            if (r.Has(Ability.Bleed)) dst.ApplyBleed(src.atk * 0.12 * r.Pot(Ability.Bleed) * (src.HasPerk(Perk.PackHunter) ? 1.5 : 1), 5f);
+            if (src.HasPerk(Perk.Grasp)) dst.ApplyChill(0.8f, true);
+            if (src.HasPerk(Perk.Shriek) && dst.Alive && Random.value < (dst.isBoss ? 0.1f : 0.2f))
+            {
+                dst.ForceRetarget(src);
+                AddText(dst.Pos + Vector2.up * 0.5f, "shriek", new Color(0.9f, 0.8f, 1f), 0.8f);
+            }
+            if (r.Has(Ability.Knockback) && dst.Alive && !dst.isBoss && !dst.HasPerk(Perk.ThickSkull))
             {
                 Vector2 d = (dst.Pos - src.Pos).normalized * 0.7f;
                 dst.transform.position += (Vector3)d;
@@ -356,7 +422,7 @@ namespace Necro
                 foreach (var o in NearbyOpponents(src, dst.Pos, 1.6f, dst)) DealDamage(src, o, amt * 0.4, false, true);
             }
             if (melee && dst.Alive && dst.res != null && dst.res.Has(Ability.Thorns))
-                DealDamage(dst, src, amt * 0.2 * dst.res.Count(Ability.Thorns), false, true);
+                DealDamage(dst, src, amt * 0.2 * dst.res.Pot(Ability.Thorns), false, true);
         }
 
         public void AddText(Vector2 pos, string s, Color c, float size)
@@ -404,8 +470,9 @@ namespace Necro
             {
                 gore.Splash(u.Pos, Vector2.up, 25, GoreFX.Ichor, 5f);
                 if (A != null) { Fx(A.fxCorpseExplosion, u.Pos, 0.6f, new Color(0.5f, 1f, 0.6f)); Sfx(A.sfxCorpseExplosion, 0.6f); }
+                double boom = u.maxHp * 0.25 * Math.Max(1, u.res.Pot(Ability.Explode)) * (u.HasPerk(Perk.Volatile) ? 1.5 : 1);
                 foreach (var o in Opponents(u.team).ToList())
-                    if (o.Alive && (o.Pos - u.Pos).sqrMagnitude < 4) DealDamage(u, o, u.maxHp * 0.25, false, true);
+                    if (o.Alive && (o.Pos - u.Pos).sqrMagnitude < 4) DealDamage(u, o, boom, false, true);
             }
 
             if (u.team == Team.Enemy) EnemyDied(u, killer);
@@ -429,6 +496,18 @@ namespace Necro
             {
                 int n = killer.res.HasTag(Tag.Swarm) || killer.res.synergies.Any(s => s.id == "pestilent") ? 4 : 2;
                 foreach (var o in NearbyOpponents(killer, u.Pos, 3f, u).Take(n)) o.ApplyPoison(killer.atk * 0.15, 4f);
+            }
+
+            // Plaguelord: the sick sometimes stay
+            if (run.school == School.Plaguelord && (u.infected || u.poisoned) && killer != null && killer.team == Team.Legion
+                && !u.isBoss && recruits.Count < 2 && Random.value < 0.25f)
+            {
+                var rec = Crafting.NewRecipe(u.recipe.speciesId, "zombie", CorpseGrade.Rotten, Balance.CorpseVigor(run.floor), run.rng);
+                rec.uid = 0;
+                recruits.Add(rec);
+                AddText(u.Pos, "JOINS YOU", new Color(0.6f, 1f, 0.4f), 1.3f);
+                if (A != null) { Fx(A.fxRaise, u.Pos, 0.6f); Sfx(A.sfxRaise, 0.4f, 0.08f, 0.9f); }
+                return;
             }
 
             if (u.infected && killer != null && killer.team == Team.Legion)
@@ -497,16 +576,23 @@ namespace Necro
                 if (A != null) Fx(holy ? A.fxHeal : A.fxBurn, u.Pos, 1.2f, holy ? new Color(1f, 0.9f, 0.5f) : (Color?)null, true);
             }
             else fallenRecipes.Add(u.recipe);
+
+            if (run.school == School.Bonecaller && u.recipe.typeId == "skeleton")
+                AddCorpse(new Corpse { speciesId = u.recipe.speciesId, grade = u.recipe.grade, vigor = u.recipe.vigor, floor = run.floor }, u.Pos, u.maxHp, true);
         }
 
-        void AddCorpse(Corpse c, Vector2 pos, double hpValue)
+        void AddCorpse(Corpse c, Vector2 pos, double hpValue, bool bonePile = false)
         {
             if (c == null) return;
-            var sr = Gfx.MakeSprite("corpse", transform, Gfx.Circle, Color.Lerp(c.Species.color, new Color(0.3f, 0f, 0f), 0.55f), 2, 0.5f * c.Species.size);
+            var col = bonePile ? new Color(0.85f, 0.8f, 0.65f) : Color.Lerp(c.Species.color, new Color(0.3f, 0f, 0f), 0.55f);
+            var sr = Gfx.MakeSprite(bonePile ? "bones" : "corpse", transform, Gfx.Circle, col, 2, 0.5f * c.Species.size);
             sr.transform.position = pos;
-            sr.transform.localScale = new Vector3(sr.transform.localScale.x * 1.3f, sr.transform.localScale.y * 0.7f, 1);
-            corpses.Add(new FieldCorpse { data = c, pos = pos, sr = sr, bodyHp = hpValue });
+            sr.transform.localScale = new Vector3(sr.transform.localScale.x * 1.3f, sr.transform.localScale.y * (bonePile ? 0.45f : 0.7f), 1);
+            corpses.Add(new FieldCorpse { data = c, pos = pos, sr = sr, bodyHp = hpValue, bonePile = bonePile });
         }
+
+        public int RaisableCorpses => corpses.Count(c => !c.bonePile);
+        public float RallyDuration => run != null && run.school == School.Warlord ? 10f : 6f;
 
         void CheckEnd()
         {
@@ -553,8 +639,8 @@ namespace Necro
 
         public void CastRaiseFallen()
         {
-            if (!CanCast(CostRaise) || corpses.Count == 0) return;
-            var best = corpses.OrderByDescending(c => c.bodyHp).First();
+            if (!CanCast(CostRaise) || RaisableCorpses == 0) return;
+            var best = corpses.Where(c => !c.bonePile).OrderByDescending(c => c.bodyHp).First();
             mana -= CostRaise;
             corpses.Remove(best);
             if (best.sr) Destroy(best.sr.gameObject);
@@ -592,7 +678,7 @@ namespace Necro
         {
             if (!CanCast(CostRally)) return;
             mana -= CostRally;
-            rallyT = 6f;
+            rallyT = RallyDuration;
             foreach (var u in legion) u.berserkT = 0;
             AddText(necro != null ? necro.Pos : Vector2.zero, "RALLY!", new Color(0.9f, 0.8f, 1f), 1.5f);
             if (A != null)
@@ -700,6 +786,7 @@ namespace Necro
             {
                 if (u.isTemp && u.sourceCorpse != null) AddCorpse(u.sourceCorpse, u.Pos, u.maxHp);
             }
+            corpses.RemoveAll(c => c.bonePile);
         }
     }
 }

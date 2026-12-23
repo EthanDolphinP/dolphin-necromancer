@@ -71,9 +71,7 @@ namespace Necro
 
             run.bone = 25; run.flesh = 15; run.ichor = 4; run.essence = 20;
 
-            var starter = Crafting.NewRecipe("human", "skeleton", CorpseGrade.Fresh, 1, run.rng);
-            starter.name = "Rattlebones";
-            run.legion.Add(starter);
+            Schools.Setup(run);
 
             if (chosenSoul >= 0 && chosenSoul < meta.phylactery.Count)
             {
@@ -82,7 +80,7 @@ namespace Necro
                 meta.Save();
                 soul.uid = run.nextUid++;
                 soul.speciesId = "human";
-                soul.grade = CorpseGrade.Fresh;
+                soul.grade = run.school == School.Soulbinder ? CorpseGrade.Pristine : CorpseGrade.Fresh;
                 soul.vigor = 1;
                 soul.grafts.Clear();
                 soul.fromPhylactery = true;
@@ -90,24 +88,6 @@ namespace Necro
                 run.Log(soul.name + " is drawn from the Phylactery into a fresh body. If it is lost this run, it is gone forever.");
             }
             chosenSoul = -1;
-
-            run.cart.Add(new Corpse { speciesId = "human", grade = CorpseGrade.Fresh, vigor = 1, floor = 1 });
-            run.cart.Add(new Corpse { speciesId = "rat", grade = CorpseGrade.Fresh, vigor = 1, floor = 1 });
-
-            switch (run.school)
-            {
-                case School.Bonecaller: run.bone += 25; break;
-                case School.Plaguelord:
-                    starter.enchants.Add("plague");
-                    run.AddElem(Element.Plague, 15);
-                    break;
-                case School.Soulbinder: run.essence += 40; break;
-                case School.Fleshweaver:
-                    var g = ContentLibrary.Grafts.Values.ToList();
-                    run.AddPart(g.Pick(run.rng).Id);
-                    run.AddPart(g.Pick(run.rng).Id);
-                    break;
-            }
 
             meta.totalRuns++;
             meta.Save();
@@ -198,7 +178,7 @@ namespace Necro
                 scavenge.Add(new Corpse
                 {
                     speciesId = sp.Id,
-                    grade = Balance.RollGrade(run.rng, run.floor, run.dread, CorpseGrade.Rotten),
+                    grade = Crafting.BumpGrade(Balance.RollGrade(run.rng, run.floor, run.dread, CorpseGrade.Rotten), run),
                     vigor = Balance.CorpseVigor(run.floor),
                     floor = run.floor,
                 });
@@ -250,7 +230,13 @@ namespace Necro
             }
 
             b.CollapseTemps();
-            foreach (var fc in b.corpses) scavenge.Add(fc.data);
+            foreach (var fc in b.corpses) if (!fc.bonePile) scavenge.Add(fc.data);
+            foreach (var r in b.recruits)
+            {
+                r.uid = run.nextUid++;
+                run.legion.Add(r);
+                nodeReport.Add("A plague-ridden " + r.Species.Name + " shambles after you: " + r.name + " joins the legion as a Rotten zombie.");
+            }
             foreach (var r in b.fallenRecipes)
             {
                 run.legion.Remove(r);
@@ -299,7 +285,7 @@ namespace Necro
         {
             run.dread += 12;
             var sp = ContentLibrary.SpeciesForFloor(run.floor).Pick(run.rng);
-            var c = new Corpse { speciesId = sp.Id, grade = Balance.RollGrade(run.rng, run.floor, run.dread, CorpseGrade.Rotten), vigor = Balance.CorpseVigor(run.floor), floor = run.floor };
+            var c = new Corpse { speciesId = sp.Id, grade = Crafting.BumpGrade(Balance.RollGrade(run.rng, run.floor, run.dread, CorpseGrade.Rotten), run), vigor = Balance.CorpseVigor(run.floor), floor = run.floor };
             scavenge.Add(c);
             nodeReport.Add("You dig deeper and find a " + c.Label + ". Dread rises.");
         }
@@ -339,7 +325,7 @@ namespace Necro
             screen = GameScreen.GameOver;
         }
 
-        public double SoulSurvivalChance => Math.Min(0.95, 0.35 + run.floor * 0.02);
+        public double SoulSurvivalChance => Math.Min(run.school == School.Soulbinder ? 0.98 : 0.95, 0.35 + run.floor * 0.02 + (run.school == School.Soulbinder ? 0.2 : 0));
 
         public List<UndeadRecipe> StorableSouls()
         {

@@ -9,7 +9,11 @@ namespace Necro
         public Tag tags;
         public Dictionary<Tag, int> tagCounts = new Dictionary<Tag, int>();
         public Dictionary<Ability, int> abilities = new Dictionary<Ability, int>();
+        public Dictionary<Ability, double> potency = new Dictionary<Ability, double>();
         public List<Synergy> synergies = new List<Synergy>();
+        public HashSet<Perk> perks = new HashSet<Perk>();
+        public Archetype archetype = Archetype.Brawler;
+        public float fit = 1f;
         public int stabilityUsed;
         public int stabilityMax;
         public float size = 1f;
@@ -18,7 +22,10 @@ namespace Necro
 
         public bool Has(Ability a) => abilities.ContainsKey(a);
         public int Count(Ability a) => abilities.TryGetValue(a, out var n) ? n : 0;
+        /// <summary>Summed strength of an ability: each source adds its own multiplier (species socket and tag affinities, school).</summary>
+        public double Pot(Ability a) => potency.TryGetValue(a, out var p) ? p : 0;
         public bool HasTag(Tag t) => (tags & t) != 0;
+        public bool HasPerk(Perk p) => perks.Contains(p);
         public double Power => stats[Stat.Attack] * stats[Stat.AttackSpeed] * Math.Sqrt(stats[Stat.MaxHP]);
     }
 
@@ -27,17 +34,58 @@ namespace Necro
     {
         static readonly Tag[] AllTags = (Tag[])Enum.GetValues(typeof(Tag));
 
+        /// <summary>The school's rules only touch the player's undead, never living enemies.</summary>
+        public static School? SchoolFor(UndeadRecipe r)
+        {
+            var run = GameManager.I != null ? GameManager.I.run : null;
+            if (run == null || r.typeId == ContentLibrary.LivingType) return null;
+            return run.school;
+        }
+
+        /// <summary>How strongly a graft, rune or enchant takes on this body: socket multiplier x tag affinities x school.</summary>
+        public static double PartMult(UndeadRecipe r, DefBase part)
+        {
+            var sp = r.Species;
+            double m = sp.TagMult(part.tags);
+            if (part is GraftDef g) m *= sp.SocketMult(g.socket);
+            if (SchoolFor(r) == School.Beastmaster && (part.tags & Tag.Beast) != 0) m *= 1.5;
+            return Math.Max(0.25, Math.Min(2.0, m)); // a body can at most double or quarter a part
+        }
+
+        /// <summary>Scales a modifier's strength: Flat and Percent directly, Multiply around 1.</summary>
+        public static StatModifier Scale(StatModifier m, double k)
+        {
+            if (Math.Abs(k - 1) < 1e-6) return m;
+            return m.type == ModType.Multiply ? new StatModifier(m.stat, m.type, 1 + (m.value - 1) * k) : new StatModifier(m.stat, m.type, m.value * k);
+        }
+
+        /// <summary>Type fit: a good fit gets more of the type's upsides and less of its downsides; a poor fit the reverse.</summary>
+        static StatModifier ScaleFit(StatModifier m, double fit)
+        {
+            bool good = m.type == ModType.Multiply ? m.value > 1 : m.value > 0;
+            double k = good ? fit : Math.Max(0.3, 2 - fit);
+            return Scale(m, k);
+        }
+
         public static Resolved Resolve(UndeadRecipe r)
         {
             var res = new Resolved();
             var sp = r.Species;
             var ty = r.Type;
-            var parts = new List<DefBase> { sp, ty };
-            foreach (var id in r.grafts) { var g = ContentLibrary.GetGraft(id); if (g != null) parts.Add(g); }
-            foreach (var id in r.runes) { var x = ContentLibrary.GetRune(id); if (x != null) parts.Add(x); }
-            foreach (var id in r.enchants) { var x = ContentLibrary.GetEnchant(id); if (x != null) parts.Add(x); }
-            foreach (var id in r.quirks) { var x = ContentLibrary.GetQuirk(id); if (x != null) parts.Add(x); }
-            foreach (var id in r.boons) { var x = ContentLibrary.GetQuirk(id); if (x != null) parts.Add(x); }
+            var school = SchoolFor(r);
+            bool living = ty.Id == ContentLibrary.LivingType;
+            res.archetype = sp.archetype;
+            foreach (var p in sp.perks) res.perks.Add(p);
+            res.fit = living ? 1f : sp.FitFor(ty.Id);
+
+            // every part with the strength it takes on this body (0 species, 1 type, 2 graft/rune/enchant, 3 quirk/boon)
+            var parts = new List<(DefBase d, double k, int kind)> { (sp, 1, 0), (ty, res.fit, 1) };
+            foreach (var id in r.grafts) { var g = ContentLibrary.GetGraft(id); if (g != null) parts.Add((g, PartMult(r, g), 2)); }
+            foreach (var id in r.runes) { var x = ContentLibrary.GetRune(id); if (x != null) parts.Add((x, PartMult(r, x), 2)); }
+            foreach (var id in r.enchants) { var x = ContentLibrary.GetEnchant(id); if (x != null) parts.Add((x, PartMult(r, x), 2)); }
+            int mutations = 0;
+            foreach (var id in r.quirks) { var x = ContentLibrary.GetQuirk(id); if (x != null) { parts.Add((x, 1, 3)); if (x.isMutation) mutations++; } }
+            foreach (var id in r.boons) { var x = ContentLibrary.GetQuirk(id); if (x != null) parts.Add((x, 1, 3)); }
 
             // Base stats from the body
             var s = res.stats;
@@ -51,29 +99,40 @@ namespace Necro
             res.ranged = sp.ranged;
 
             // Tags and abilities
-            foreach (var p in parts)
+            foreach (var (p, k, kind) in parts)
             {
                 res.tags |= p.tags;
                 foreach (var t in AllTags)
                 {
                     if (t == Tag.None) continue;
-                    if ((p.tags & t) != 0) res.tagCounts[t] = (res.tagCounts.TryGetValue(t, out var n) ? n : 0) + 1;
+                    if ((p.tags & t) == 0) continue;
+                    int add = t == Tag.Spirit && school == School.Spiritcaller ? 2 : 1;
+                    res.tagCounts[t] = (res.tagCounts.TryGetValue(t, out var n) ? n : 0) + add;
                 }
-                foreach (var a in p.abilities) AddAbility(res, a);
+                foreach (var a in p.abilities) AddAbility(res, a, kind == 2 ? k : 1);
             }
 
             // Synergies read the tag counts
             var mods = new List<StatModifier>();
-            foreach (var p in parts) mods.AddRange(p.modifiers);
+            foreach (var (p, k, kind) in parts)
+                foreach (var m in p.modifiers) mods.Add(kind == 1 ? ScaleFit(m, k) : kind == 2 ? Scale(m, k) : m);
+            if (!living && Math.Abs(res.fit - 1f) > 0.001f)
+            {
+                double b = (res.fit - 1) * 25; // a great fit is about +10% HP and Attack, a poor one -10%
+                mods.Add(StatModifier.Pct(Stat.MaxHP, b));
+                mods.Add(StatModifier.Pct(Stat.Attack, b));
+            }
+            SchoolMods(r, sp, school, mutations, mods, res);
             foreach (var syn in ContentLibrary.Synergies)
             {
                 if (!syn.test(res.tagCounts)) continue;
                 res.synergies.Add(syn);
                 mods.AddRange(syn.mods);
-                foreach (var a in syn.abilities) AddAbility(res, a);
+                foreach (var a in syn.abilities) AddAbility(res, a, 1);
             }
 
             s.Apply(mods);
+            if (res.HasPerk(Perk.Regenerator) && s[Stat.Regen] > 0) s[Stat.Regen] *= 2;
 
             // Unbounded growth: soul level and Hunger scale the core stats
             double soul = Balance.SoulPower(r.soulLevel);
@@ -92,10 +151,38 @@ namespace Necro
             return res;
         }
 
-        static void AddAbility(Resolved res, Ability a)
+        static void SchoolMods(UndeadRecipe r, SpeciesDef sp, School? school, int mutations, List<StatModifier> mods, Resolved res)
+        {
+            void Both(double pct) { mods.Add(StatModifier.Pct(Stat.MaxHP, pct)); mods.Add(StatModifier.Pct(Stat.Attack, pct)); }
+            switch (school)
+            {
+                case School.Plaguelord:
+                    AddAbility(res, Ability.Poison, 0.5);
+                    break;
+                case School.Fleshsculptor:
+                    if (mutations > 0) Both(6 * mutations);
+                    break;
+                case School.Gravewarden:
+                {
+                    var run = GameManager.I.run;
+                    var kinds = new HashSet<string>();
+                    foreach (var x in run.legion) kinds.Add(x.speciesId);
+                    kinds.Add(r.speciesId);
+                    Both(4 * kinds.Count);
+                    break;
+                }
+                case School.Beastmaster:
+                    if ((sp.tags & Tag.Beast) != 0) Both(25);
+                    else if ((sp.tags & Tag.Humanoid) != 0) Both(-10);
+                    break;
+            }
+        }
+
+        static void AddAbility(Resolved res, Ability a, double strength)
         {
             if (a == Ability.None) return;
             res.abilities[a] = (res.abilities.TryGetValue(a, out var n) ? n : 0) + 1;
+            res.potency[a] = (res.potency.TryGetValue(a, out var p) ? p : 0) + strength;
         }
 
         public static int StabilityUsed(UndeadRecipe r)
@@ -112,7 +199,6 @@ namespace Necro
         {
             int max = r.Species.stability + r.Type.stabilityBonus + Balance.GradeStability(r.grade) + r.soulLevel / 10;
             foreach (var b in r.boons) max += ContentLibrary.GetQuirk(b)?.extraStability ?? 0;
-            if (GameManager.I != null && GameManager.I.run != null && GameManager.I.run.school == School.Fleshweaver) max += 2;
             return max;
         }
 

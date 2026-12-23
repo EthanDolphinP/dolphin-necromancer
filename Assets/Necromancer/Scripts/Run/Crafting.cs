@@ -22,7 +22,15 @@ namespace Necro
         {
             double m = 1;
             if (Run.school == School.Bonecaller && t.Id == "skeleton") m = 0.5;
+            if (Run.school == School.Spiritcaller && (t.tags & Tag.Flesh) != 0) m = 2;
             return m;
+        }
+
+        /// <summary>Gravewarden: a quarter of the corpses you find come one grade better.</summary>
+        public static CorpseGrade BumpGrade(CorpseGrade g, RunState run)
+        {
+            if (run == null || run.school != School.Gravewarden || g >= CorpseGrade.Mythic) return g;
+            return run.rng.NextDouble() < 0.25 ? g + 1 : g;
         }
 
         public static bool CanAffordRaise(UndeadTypeDef t)
@@ -106,14 +114,15 @@ namespace Necro
         {
             int over = StatResolver.StabilityUsed(r) - StatResolver.StabilityMax(r);
             if (over <= 0) return "";
-            double chance = Math.Min(0.9, 0.2 * over);
+            bool sculptor = Run.school == School.Fleshsculptor;
+            double chance = Math.Min(sculptor ? 0.95 : 0.9, (sculptor ? 0.4 : 0.2) * over);
             if (Rng.NextDouble() >= chance) return " The body strains (" + over + " over Stability)...";
             var muts = ContentLibrary.Quirks.Values.Where(q => q.isMutation && !r.quirks.Contains(q.Id)).ToList();
             if (muts.Count == 0) return "";
             // Slightly favour good mutations so overloading is a gamble, not a trap
             var good = muts.Where(m => m.isPositive).ToList();
             var bad = muts.Where(m => !m.isPositive).ToList();
-            var pickFrom = (Rng.NextDouble() < 0.55 && good.Count > 0) || bad.Count == 0 ? good : bad;
+            var pickFrom = (Rng.NextDouble() < (sculptor ? 0.8 : 0.55) && good.Count > 0) || bad.Count == 0 ? good : bad;
             var mut = pickFrom.Pick(Rng);
             r.quirks.Add(mut.Id);
             Sfx(a => a.sfxMutation, 0.9f);
@@ -164,7 +173,7 @@ namespace Necro
         }
 
         // ---------------- Soul ----------------
-        public static double InfuseMult => Run.school == School.Soulbinder ? 0.8 : 1.0;
+        public static double InfuseMult => Run.school == School.Soulbinder ? 0.8 : Run.school == School.Warlord ? 1.15 : 1.0;
         public static double NextLevelCost(UndeadRecipe r) => Balance.SoulCost(r.soulLevel) * InfuseMult;
 
         public static string Infuse(UndeadRecipe r, int maxLevels)
@@ -232,7 +241,8 @@ namespace Necro
         {
             if (target == sac) return "";
             if (sac.HasQuirk("remembers")) return sac.name + " remembers its name and refuses to be consumed.";
-            double pool = sac.essenceInvested * 0.6 + 4 * Balance.RewardScale(Run.floor);
+            bool binder = Run.school == School.Soulbinder;
+            double pool = sac.essenceInvested * (binder ? 0.9 : 0.6) + 4 * Balance.RewardScale(Run.floor);
             int gained = 0;
             while (pool >= Balance.SoulCost(target.soulLevel))
             {
@@ -242,17 +252,19 @@ namespace Necro
                 gained++;
             }
             Run.essence += pool;
-            string inherited = "";
-            var options = new List<string>();
-            foreach (var x in sac.runes) if (!target.runes.Contains(x)) options.Add("rune:" + x);
-            foreach (var x in sac.grafts) { var gd = ContentLibrary.GetGraft(x); if (gd != null && StatResolver.CanFitGraft(target, gd)) options.Add("graft:" + x); }
-            if (options.Count > 0)
+            var got = new List<string>();
+            for (int k = 0; k < (binder ? 2 : 1); k++)
             {
+                var options = new List<string>();
+                foreach (var x in sac.runes) if (!target.runes.Contains(x)) options.Add("rune:" + x);
+                foreach (var x in sac.grafts) { var gd = ContentLibrary.GetGraft(x); if (gd != null && StatResolver.CanFitGraft(target, gd)) options.Add("graft:" + x); }
+                if (options.Count == 0) break;
                 var pick = options.Pick(Rng);
                 var id = pick.Substring(pick.IndexOf(':') + 1);
-                if (pick.StartsWith("rune:")) { target.runes.Add(id); inherited = " and inherits " + ContentLibrary.GetRune(id).Name; }
-                else { target.grafts.Add(id); sac.grafts.Remove(id); inherited = " and inherits " + ContentLibrary.GetGraft(id).Name; }
+                if (pick.StartsWith("rune:")) { target.runes.Add(id); got.Add(ContentLibrary.GetRune(id).Name); }
+                else { target.grafts.Add(id); sac.grafts.Remove(id); got.Add(ContentLibrary.GetGraft(id).Name); }
             }
+            string inherited = got.Count > 0 ? " and inherits " + string.Join(" and ", got) : "";
             foreach (var g in sac.grafts) Run.AddPart(g);
             target.kills += sac.kills;
             Run.legion.Remove(sac);
@@ -341,6 +353,82 @@ namespace Necro
             msg += " " + body.Replace("Rendered", "The body:");
             if (r.fromPhylactery) msg += " Its soul is gone from the Phylactery forever.";
             return msg;
+        }
+
+        // ---------------- Scrapping the fallen (worse: the body is broken) ----------------
+        public const double FallenGraftChance = 0.3, FallenRuneChance = 0.15;
+        const double FallenSoulRefund = 0.2, FallenEnchantRefund = 0.15, FallenBodyValue = 0.5;
+
+        /// <summary>The guaranteed part of scrapping remains: 20% of infused essence and 15% of enchant costs. No raise-cost refund.</summary>
+        public static ScrapRefund FallenScrapValue(UndeadRecipe r)
+        {
+            var v = new ScrapRefund { essence = r.essenceInvested * FallenSoulRefund };
+            double scale = Math.Max(1, Balance.RewardScale(Run.floor) * 0.3);
+            for (int k = 0; k < r.enchants.Count; k++)
+            {
+                var e = ContentLibrary.GetEnchant(r.enchants[k]);
+                if (e == null || e.element == Element.None) continue;
+                double refund = e.essenceCost * (1 + k) * scale * FallenEnchantRefund;
+                v.elements[e.element] = (v.elements.TryGetValue(e.element, out var x) ? x : 0) + refund;
+            }
+            return v;
+        }
+
+        /// <summary>Breaks down a fallen undead's remains for a poor return, removing it from the Fallen list for good.</summary>
+        public static string ScrapFallen(Corpse c)
+        {
+            if (c == null || c.remains == null || !Run.fallen.Contains(c)) { Sfx(a => a.sfxDenied, 0.6f); return "Those remains are gone."; }
+            var r = c.remains;
+            var v = FallenScrapValue(r);
+            Run.essence += v.essence;
+            foreach (var kv in v.elements) Run.AddElem(kv.Key, kv.Value);
+
+            var saved = new List<string>();
+            int lost = 0;
+            foreach (var g in r.grafts)
+            {
+                if (Rng.NextDouble() < FallenGraftChance) { Run.AddPart(g); saved.Add(ContentLibrary.GetGraft(g)?.Name ?? g); }
+                else lost++;
+            }
+            foreach (var id in r.runes)
+            {
+                if (Rng.NextDouble() < FallenRuneChance) { Run.AddRune(id); saved.Add(ContentLibrary.GetRune(id)?.Name ?? id); }
+                else lost++;
+            }
+
+            // the broken body renders at half value
+            double b0 = Run.bone, f0 = Run.flesh, i0 = Run.ichor;
+            var ev = new Dictionary<Element, double>(Run.elements);
+            Render(new Corpse { speciesId = r.speciesId, grade = r.grade, vigor = r.vigor, floor = Run.floor }, false);
+            Run.bone = b0 + (Run.bone - b0) * FallenBodyValue;
+            Run.flesh = f0 + (Run.flesh - f0) * FallenBodyValue;
+            Run.ichor = i0 + (Run.ichor - i0) * FallenBodyValue;
+            foreach (var kv in Run.elements.ToList())
+            {
+                double before = ev.TryGetValue(kv.Key, out var x) ? x : 0;
+                Run.elements[kv.Key] = before + (kv.Value - before) * FallenBodyValue;
+            }
+            double gb = Run.bone - b0, gf = Run.flesh - f0, gi = Run.ichor - i0;
+
+            Run.fallen.Remove(c);
+            Sfx(a => a.sfxRender, 0.7f);
+            string msg = "Scrapped the remains of " + r.name + ": " + ScrapText(v) + ".";
+            if (saved.Count > 0) msg += " Salvaged " + string.Join(", ", saved) + ".";
+            if (lost > 0) msg += " " + lost + " part" + (lost > 1 ? "s" : "") + " broke.";
+            msg += " The body: +" + Num.F(gb) + " Bone, +" + Num.F(gf) + " Flesh, +" + Num.F(gi) + " Ichor.";
+            if (r.fromPhylactery) msg += " Its soul is gone from the Phylactery forever.";
+            return msg;
+        }
+
+        public static string FallenScrapPreview(UndeadRecipe r)
+        {
+            var chance = new List<string>();
+            foreach (var g in r.grafts) chance.Add((ContentLibrary.GetGraft(g)?.Name ?? g) + " " + (int)(FallenGraftChance * 100) + "%");
+            foreach (var x in r.runes) chance.Add((ContentLibrary.GetRune(x)?.Name ?? x) + " " + (int)(FallenRuneChance * 100) + "%");
+            return "Scrap the remains (worse than scrapping a living undead: the body is broken).\n" +
+                   "Guaranteed: " + ScrapText(FallenScrapValue(r)) + ", and the body rendered at half value.\n" +
+                   "By chance: " + (chance.Count == 0 ? "nothing, no grafts or runes" : string.Join(", ", chance)) + ".\n" +
+                   "Lost: Soul Level " + r.soulLevel + ", quirks, boons, the rest." + (r.fromPhylactery ? "\nThis is a Phylactery soul: it will be gone forever." : "");
         }
 
         // ---------------- Scavenging ----------------

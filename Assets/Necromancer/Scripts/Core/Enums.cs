@@ -81,7 +81,30 @@ namespace Necro
         FocusElites,
     }
 
-    public enum School { Bonecaller, Plaguelord, Soulbinder, Fleshweaver }
+    /// <summary>The starting school: each one changes a rule of the game, not just a number.</summary>
+    public enum School { Bonecaller, Plaguelord, Fleshsculptor, Soulbinder, Gravewarden, Beastmaster, Spiritcaller, Warlord }
+
+    /// <summary>How a species fights. Doctrine still picks the target; the archetype changes how it gets there and strikes.</summary>
+    public enum Archetype
+    {
+        Brawler,    // walks up and hits
+        Assassin,   // picks off ranged and wounded targets, dashes in, then backs off while poison works
+        Skirmisher, // hits and steps back
+        Tank,       // slower, draws enemy attention, holds the line in front of the necromancer
+        Berserker,  // charges the biggest threat, attacks faster as it bleeds
+        Swarmer,    // spreads out to surround its target
+        Artillery,  // keeps its distance and backs away from melee (ranged bodies only)
+        Flyer,      // ignores crowding, flanks around to the back line
+        Support,    // stays near the most hurt ally
+    }
+
+    /// <summary>Innate species traits. Most are read by combat; the rest describe the species' socket and fit data.</summary>
+    public enum Perk
+    {
+        None,
+        Adaptable, Pack, VenomGlands, BloodDrinker, Mob, PackHunter, ThickSkull, Regenerator, FrostHide,
+        ScytheMaster, FireBreath, Shriek, Carapace, Volatile, Grasp, ArcaneSight, Grace, Bulwark,
+    }
 
     public enum NodeType { Fight, Elite, Boss, Graveyard, Shrine, Ossuary, Altar, Market }
 }

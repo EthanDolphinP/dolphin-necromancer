@@ -46,6 +46,8 @@ namespace Necro
         public int TotalRuleSlots()
         {
             int n = ruleSlots;
+            var run = GameManager.I != null ? GameManager.I.run : null;
+            if (run != null && (run.school == School.Bonecaller || run.school == School.Warlord) && typeId != ContentLibrary.LivingType) n++;
             foreach (var b in boons)
             {
                 var q = ContentLibrary.GetQuirk(b);

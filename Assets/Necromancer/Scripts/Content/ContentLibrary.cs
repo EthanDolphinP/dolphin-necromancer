@@ -47,6 +47,7 @@ namespace Necro
             BuildBiomes();
             BuildSpecies();
             BuildTypes();
+            BuildNatures();
             BuildGrafts();
             BuildRunes();
             BuildEnchants();
@@ -177,6 +178,197 @@ namespace Necro
             angel.ranged = true; angel.dropElement = Element.Storm; angel.backSockets = 2;
             var paladin = Sp("paladin", "Paladin", "Plated zealot. Its blows destroy corpses.", Tag.Holy | Tag.Humanoid, 5, 240, 20, 0.9, 2.2, 0.9, 1.1f, 14, "#d0c8a0", "blessed_plate", "extra_skull");
             paladin.armor = 25; paladin.dropElement = Element.Holy;
+        }
+
+        // ---------- species natures: archetype, perks, socket multipliers, tag affinities, type fits ----------
+        public class PerkInfo { public string name, desc; }
+        public static readonly Dictionary<Perk, PerkInfo> Perks = new Dictionary<Perk, PerkInfo>
+        {
+            { Perk.Adaptable, new PerkInfo { name = "Adaptable", desc = "Every graft takes 15% better, and it suits every undead type." } },
+            { Perk.Pack, new PerkInfo { name = "Pack", desc = "+6% damage for each other ally of its species within 3 (up to +48%)." } },
+            { Perk.VenomGlands, new PerkInfo { name = "Venom Glands", desc = "Bites poison. Its poison deals x1.6 and lasts 6s instead of 4s." } },
+            { Perk.BloodDrinker, new PerkInfo { name = "Blood Drinker", desc = "+15% lifesteal." } },
+            { Perk.Mob, new PerkInfo { name = "Mob", desc = "Light on Command. With 3+ of its kind on a side, each gets +12% HP and Attack (more with more, up to +30%)." } },
+            { Perk.PackHunter, new PerkInfo { name = "Pack Hunter", desc = "+30% damage to a target another ally is already fighting. Bleeds it causes are x1.5." } },
+            { Perk.ThickSkull, new PerkInfo { name = "Thick Skull", desc = "Head grafts x0.5, arm grafts x1.5. Cannot be knocked back." } },
+            { Perk.Regenerator, new PerkInfo { name = "Regenerator", desc = "Regeneration doubled, but fire hurts it x1.5." } },
+            { Perk.FrostHide, new PerkInfo { name = "Frost Hide", desc = "Immune to chill. Chills enemies that stand next to it." } },
+            { Perk.ScytheMaster, new PerkInfo { name = "Scythe Master", desc = "Arm grafts x1.4. Crits deal x2.6 instead of x2." } },
+            { Perk.FireBreath, new PerkInfo { name = "Fire Breath", desc = "Each attack also scorches enemies in a small cone behind the target for 35%." } },
+            { Perk.Shriek, new PerkInfo { name = "Shriek", desc = "Hits have a 20% chance to make the target turn on someone else." } },
+            { Perk.Carapace, new PerkInfo { name = "Carapace", desc = "Critical hits against it deal normal damage." } },
+            { Perk.Volatile, new PerkInfo { name = "Volatile", desc = "Bursts on death; its explosions are x1.5." } },
+            { Perk.Grasp, new PerkInfo { name = "Grasp", desc = "Arm grafts x1.5. Hits slow the target briefly." } },
+            { Perk.ArcaneSight, new PerkInfo { name = "Arcane Sight", desc = "Its attacks cannot be dodged and ignore 30% of armor." } },
+            { Perk.Grace, new PerkInfo { name = "Grace", desc = "Heals the most hurt nearby ally with each attack." } },
+            { Perk.Bulwark, new PerkInfo { name = "Bulwark", desc = "Reflects melee damage and takes 15% less from projectiles." } },
+        };
+
+        public static string PerkName(Perk p) => Perks.TryGetValue(p, out var i) ? i.name : p.ToString();
+        public static string PerkDesc(Perk p) => Perks.TryGetValue(p, out var i) ? i.desc : "";
+
+        public static string ArchetypeDesc(Archetype a)
+        {
+            switch (a)
+            {
+                case Archetype.Brawler: return "Walks up and hits.";
+                case Archetype.Assassin: return "Picks off ranged and wounded targets: dashes in (bonus crit on that hit), then backs off while damage over time works.";
+                case Archetype.Skirmisher: return "Hits, then steps back out of reach.";
+                case Archetype.Tank: return "Slower. Draws enemy attacks and holds the line in front of you early in a fight.";
+                case Archetype.Berserker: return "Charges the most dangerous enemy and attacks faster the more hurt it is.";
+                case Archetype.Swarmer: return "Spreads out to surround its target.";
+                case Archetype.Artillery: return "Keeps its distance and backs away from anything in melee (ranged bodies only).";
+                case Archetype.Flyer: return "Ignores crowding and flanks around to the enemy back line.";
+                case Archetype.Support: return "Stays near the most hurt ally and fights whatever threatens it.";
+            }
+            return "";
+        }
+
+        public static string AbilityDesc(Ability a)
+        {
+            switch (a)
+            {
+                case Ability.Infect: return "Victims killed while infected rise for you for the fight.";
+                case Ability.Dive: return "Leaps onto its first target for a heavy hit.";
+                case Ability.MultiShot: return "Each attack also hits another nearby enemy at 60%.";
+                case Ability.Bleed: return "Hits cause bleeding damage over time.";
+                case Ability.Poison: return "Hits poison; poison spreads when victims die.";
+                case Ability.Burn: return "Hits burn. Burned corpses may be lost.";
+                case Ability.Chill: return "Hits chill: slower movement and attacks.";
+                case Ability.Chain: return "Hits arc to 2 nearby enemies at 50%.";
+                case Ability.ArmorPierce: return "Ignores most armor and tears at max HP.";
+                case Ability.Thorns: return "Reflects 20% of melee damage taken.";
+                case Ability.HealAllies: return "Heals the most hurt nearby ally on attack.";
+                case Ability.Knockback: return "Pushes targets back.";
+                case Ability.Split: return "On death splits into 2 smaller copies.";
+                case Ability.Hunger: return "+1% HP and Attack per kill, forever.";
+                case Ability.Echo: return "Every attack repeats at 35% (60% when Flying).";
+                case Ability.Pact: return "30% of damage taken is shared with nearby allies.";
+                case Ability.Undying: return "Revives once per fight.";
+                case Ability.Frenzy: return "Attack speed rises as HP falls.";
+                case Ability.Leadership: return "+3 Command for the legion.";
+                case Ability.Gluttony: return "+50% soul essence from its kills.";
+                case Ability.Explode: return "Bursts on death, hurting nearby enemies.";
+                case Ability.Ranged: return "Attacks with projectiles.";
+                case Ability.Cleave: return "Attacks also hit enemies around the target at 40%.";
+            }
+            return "";
+        }
+
+        /// <summary>What a tag does: the synergies that read it.</summary>
+        public static string TagDesc(Tag t)
+        {
+            var uses = Synergies.Where(s => s.description.Contains(t.ToString())).Select(s => s.name).ToList();
+            return t + (uses.Count > 0 ? ": counts toward " + string.Join(", ", uses) : ": no synergy yet, but species affinities and schools may scale it");
+        }
+
+        public static string FitLabel(float fit) => fit >= 1.25f ? "Great" : fit >= 1.05f ? "Good" : fit >= 0.9f ? "Okay" : "Poor";
+
+        public static Color FitColor(float fit) => fit >= 1.25f ? new Color(0.45f, 1f, 0.5f) : fit >= 1.05f ? new Color(0.7f, 0.95f, 0.5f) : fit >= 0.9f ? new Color(0.85f, 0.8f, 0.65f) : new Color(1f, 0.4f, 0.35f);
+
+        static void Nature(string id, Archetype a, Perk[] perks, string sockets, string affinities, string fits, params Ability[] innate)
+        {
+            if (!Species.TryGetValue(id, out var s)) return;
+            s.archetype = a;
+            s.perks.AddRange(perks);
+            s.abilities.AddRange(innate);
+            foreach (var kv in Pairs(sockets))
+            {
+                float v = float.Parse(kv.Value, System.Globalization.CultureInfo.InvariantCulture);
+                switch (kv.Key)
+                {
+                    case "all": s.headMult = s.armMult = s.legsMult = s.backMult = s.coreMult = s.tailMult = v; break;
+                    case "head": s.headMult = v; break;
+                    case "arm": s.armMult = v; break;
+                    case "legs": s.legsMult = v; break;
+                    case "back": s.backMult = v; break;
+                    case "core": s.coreMult = v; break;
+                    case "tail": s.tailMult = v; break;
+                }
+            }
+            foreach (var kv in Pairs(affinities))
+                s.tagAffinities.Add(new TagAffinity((Tag)Enum.Parse(typeof(Tag), kv.Key), float.Parse(kv.Value, System.Globalization.CultureInfo.InvariantCulture)));
+            foreach (var kv in Pairs(fits))
+                s.typeFits.Add(new TypeFit(kv.Key, float.Parse(kv.Value, System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        static IEnumerable<KeyValuePair<string, string>> Pairs(string spec)
+        {
+            if (string.IsNullOrEmpty(spec)) yield break;
+            foreach (var p in spec.Split(','))
+            {
+                var kv = p.Split(':');
+                if (kv.Length == 2) yield return new KeyValuePair<string, string>(kv[0].Trim(), kv[1].Trim());
+            }
+        }
+
+        static void BuildNatures()
+        {
+            var P = new Func<Perk[], Perk[]>(x => x);
+            Nature("human", Archetype.Brawler, P(new[] { Perk.Adaptable }), "all:1.15", "", "skeleton:1.05,zombie:1.0,ghoul:1.0,wraith:1.0,lich:1.05,revenant:1.15,colossus:1.0");
+            Nature("rat", Archetype.Swarmer, P(new[] { Perk.Pack }), "", "Poison:1.3,Swarm:1.2", "zombie:1.25,ghoul:1.1,skeleton:1.05,lich:0.8,colossus:0.6");
+            Species["rat"].commandLoad = 0.4f;
+            Nature("spider", Archetype.Assassin, P(new[] { Perk.VenomGlands }), "legs:0.5", "Poison:1.3", "ghoul:1.3,zombie:1.1,lich:0.65,wraith:0.7", Ability.Poison);
+            Nature("bat", Archetype.Flyer, P(new[] { Perk.BloodDrinker }), "back:1.3", "Flying:1.2,Blood:1.2", "ghoul:1.25,wraith:1.2,colossus:0.6");
+            Species["bat"].modifiers.Add(Flat(Stat.Lifesteal, 15));
+            Nature("goblin", Archetype.Swarmer, P(new[] { Perk.Mob }), "", "Swarm:1.3", "skeleton:1.2,zombie:1.1,lich:0.85");
+            Species["goblin"].commandLoad = 0.45f;
+            Nature("wolf", Archetype.Swarmer, P(new[] { Perk.PackHunter }), "", "Blood:1.3,Beast:1.1", "ghoul:1.3,revenant:1.1,lich:0.65,wraith:0.8");
+            Nature("ogre", Archetype.Berserker, P(new[] { Perk.ThickSkull }), "head:0.5,arm:1.5", "Big:1.4", "colossus:1.35,zombie:1.15,lich:0.6,wraith:0.7");
+            Nature("troll", Archetype.Tank, P(new[] { Perk.Regenerator }), "", "Flesh:1.3,Fire:0.7", "zombie:1.3,revenant:1.2,ghoul:1.1,wraith:0.7,lich:0.75");
+            Nature("yeti", Archetype.Tank, P(new[] { Perk.FrostHide }), "", "Frost:1.4,Fire:0.7", "colossus:1.25,revenant:1.1,lich:0.75");
+            Nature("frost_wolf", Archetype.Swarmer, P(new[] { Perk.PackHunter }), "", "Frost:1.25,Blood:1.15", "ghoul:1.2,wraith:1.1,lich:0.7");
+            Nature("ice_mantis", Archetype.Assassin, P(new[] { Perk.ScytheMaster }), "arm:1.4", "Frost:1.1", "skeleton:1.2,ghoul:1.15,colossus:0.7");
+            Nature("drake", Archetype.Flyer, P(new[] { Perk.FireBreath }), "back:1.2", "Fire:1.4", "colossus:1.2,lich:1.15,skeleton:1.1,wraith:0.85");
+            Nature("harpy", Archetype.Flyer, P(new[] { Perk.Shriek }), "", "Flying:1.3,Storm:1.2", "wraith:1.2,skeleton:1.05,colossus:0.65");
+            Nature("scorpion", Archetype.Skirmisher, P(new[] { Perk.Carapace }), "tail:1.3", "Poison:1.4", "skeleton:1.2,ghoul:1.1,wraith:0.7");
+            Nature("deep_one", Archetype.Brawler, P(new[] { Perk.Volatile }), "", "Void:1.2,Aquatic:1.3", "zombie:1.3,ghoul:1.1,skeleton:0.85", Ability.Explode);
+            Nature("kraken_spawn", Archetype.Brawler, P(new[] { Perk.Grasp }), "arm:1.5", "Aquatic:1.2", "zombie:1.15,colossus:1.15,wraith:0.7");
+            Nature("eyestalker", Archetype.Artillery, P(new[] { Perk.ArcaneSight }), "head:1.3", "Void:1.3,Spirit:1.2,Flesh:0.7", "lich:1.35,wraith:1.3,zombie:0.65,ghoul:0.65");
+            Nature("angel", Archetype.Support, P(new[] { Perk.Grace }), "", "Holy:1.4,Spirit:1.2,Flesh:0.6", "wraith:1.3,lich:1.3,zombie:0.6,ghoul:0.6", Ability.HealAllies);
+            Nature("paladin", Archetype.Tank, P(new[] { Perk.Bulwark }), "core:1.2", "Holy:1.3,Bone:1.1", "revenant:1.35,skeleton:1.1,ghoul:0.7,zombie:0.75", Ability.Thorns);
+        }
+
+        /// <summary>One-line summary of a species' nature for corpse lines, previews and the stat card.</summary>
+        public static string NatureLine(SpeciesDef sp)
+        {
+            var bits = new List<string> { sp.archetype.ToString() };
+            foreach (var p in sp.perks) bits.Add(PerkName(p));
+            var mults = new List<string>();
+            var socks = ((Socket[])Enum.GetValues(typeof(Socket))).Where(so => so != Socket.Wild).ToList();
+            float first = sp.SocketMult(socks[0]);
+            if (Math.Abs(first - 1f) > 0.01f && socks.All(so => Math.Abs(sp.SocketMult(so) - first) < 0.001f)) mults.Add("all grafts x" + first.ToString("0.##"));
+            else
+                foreach (var so in socks)
+                {
+                    float m = sp.SocketMult(so);
+                    if (Math.Abs(m - 1f) > 0.01f) mults.Add(so + " x" + m.ToString("0.##"));
+                }
+            foreach (var a in sp.tagAffinities) mults.Add(a.tag + " x" + a.mult.ToString("0.##"));
+            return string.Join(" · ", bits) + (mults.Count > 0 ? "   (" + string.Join(", ", mults) + ")" : "");
+        }
+
+        /// <summary>Best and worst undead types for a species, e.g. "Great: Ghoul   Poor: Lich, Wraith".</summary>
+        public static string FitsLine(SpeciesDef sp)
+        {
+            var visible = Types.Values.Where(t => !t.hidden).ToList();
+            var parts = new List<string>();
+            foreach (var label in new[] { "Great", "Good", "Poor" })
+            {
+                var names = visible.Where(t => FitLabel(sp.FitFor(t.Id)) == label).Select(t => t.Name).ToList();
+                if (names.Count > 0) parts.Add(label + ": " + string.Join(", ", names));
+            }
+            return parts.Count == 0 ? "Okay with every type" : string.Join("   ", parts);
+        }
+
+        /// <summary>Tooltip text for a species: archetype and every perk explained.</summary>
+        public static string NatureTip(SpeciesDef sp)
+        {
+            var lines = new List<string> { sp.archetype + ": " + ArchetypeDesc(sp.archetype) };
+            foreach (var p in sp.perks) lines.Add(PerkName(p) + ": " + PerkDesc(p));
+            if (sp.abilities.Count > 0) lines.Add("Innate: " + string.Join(", ", sp.abilities));
+            lines.Add("Socket and tag multipliers scale a part's numbers and ability strength on this body.");
+            return string.Join("\n", lines);
         }
 
         static UndeadTypeDef Ty(string id, string name, string desc, Tag tags, string col, bool unlocked, double bone, double flesh, double ichor, params string[] evo)

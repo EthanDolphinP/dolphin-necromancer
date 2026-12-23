@@ -17,7 +17,7 @@ namespace Necro
         const float RefW = 1600, RefH = 900;
         float W, H, scale;
 
-        GUIStyle title, h1, h2, label, small, wrap, button, bigButton, box, panel, tabOn, tabOff, centered, rich;
+        GUIStyle title, h1, h2, label, small, wrap, button, bigButton, box, panel, tabOn, tabOff, centered, rich, schoolOn, schoolOff, tiny, tinyOn, tipStyle;
         Texture2D texPanel, texBox, texButton, texButtonHover, texBar, texWhite;
         bool stylesReady;
         bool showHelp;
@@ -89,12 +89,20 @@ namespace Necro
             tabOn = new GUIStyle(tabOff);
             tabOn.normal.background = skinned ? Or(A.uiButtonOn, texButtonHover) : texButtonHover;
             tabOn.normal.textColor = Gold;
+            schoolOff = new GUIStyle(button) { fontSize = 13, alignment = TextAnchor.UpperLeft, wordWrap = true, padding = new RectOffset(12, 10, 9, 6) };
+            schoolOn = new GUIStyle(schoolOff);
+            schoolOn.normal.background = tabOn.normal.background;
+            schoolOn.normal.textColor = Bone;
+            tiny = new GUIStyle(tabOff) { fontSize = 12, padding = new RectOffset(5, 5, 3, 3), wordWrap = false };
+            tinyOn = new GUIStyle(tabOn) { fontSize = 12, padding = new RectOffset(5, 5, 3, 3), wordWrap = false };
 
             box = new GUIStyle(GUI.skin.box) { padding = new RectOffset(10, 10, 8, 8), richText = true, alignment = TextAnchor.UpperLeft, wordWrap = true, fontSize = 15 };
             box.normal.background = texBox;
             box.normal.textColor = Bone;
             panel = new GUIStyle(box);
             panel.normal.background = texPanel;
+            tipStyle = new GUIStyle(box) { fontSize = 14, wordWrap = true, padding = new RectOffset(10, 10, 7, 7) };
+            tipStyle.normal.background = Tex(new Color(0.04f, 0.03f, 0.05f, 0.97f));
 
             if (skinned)
             {
@@ -150,6 +158,8 @@ namespace Necro
             // A mouse-up that some control consumed is a button press (or slider release): play the click.
             // finally, because many buttons end the GUI pass early with ExitGUI.
             bool mouseUp = Event.current.type == EventType.MouseUp;
+            bool repaint = Event.current.type == EventType.Repaint;
+            if (repaint) hoverTip = null;
             try
             {
                 switch (gm.screen)
@@ -169,6 +179,9 @@ namespace Necro
                     AudioManager.Play(NecroAssets.I.sfxClick, 0.6f, 0.04f);
             }
 
+            CatchTip();
+            if (repaint && !string.IsNullOrEmpty(hoverTip)) DrawTip(hoverTip);
+
             if (lastMessageT > 0 && gm.screen != GameScreen.Menu)
             {
                 var c = GUI.color;
@@ -177,6 +190,29 @@ namespace Necro
                 GUI.color = c;
             }
         }
+
+        // ---------------- tooltips ----------------
+        string hoverTip;
+
+        /// <summary>Call before leaving any scroll view or area: remembers the tooltip of the control under the mouse.</summary>
+        void CatchTip()
+        {
+            if (Event.current.type == EventType.Repaint && !string.IsNullOrEmpty(GUI.tooltip)) hoverTip = GUI.tooltip;
+        }
+
+        void DrawTip(string tip)
+        {
+            var mp = Event.current.mousePosition;
+            var content = new GUIContent(tip);
+            float w = 420;
+            float h = tipStyle.CalcHeight(content, w);
+            float x = Mathf.Min(mp.x + 18, W - w - 8);
+            float y = mp.y + 22 + h > H - 8 ? mp.y - h - 8 : mp.y + 22;
+            GUI.Box(new Rect(x, y, w, h), content, tipStyle);
+        }
+
+        /// <summary>A layout label with a hover tooltip.</summary>
+        void TipLabel(string text, string tip, GUIStyle st, params GUILayoutOption[] opts) => GUILayout.Label(new GUIContent(text, tip), st, opts);
 
         // ---------------- shared ----------------
         void Bar(Rect r, float frac, Color c)
@@ -220,11 +256,11 @@ namespace Necro
         {
             var res = StatResolver.Resolve(r);
             return "<b>" + r.name + "</b>  " + Col("Lv " + r.soulLevel, Sickly) + (r.pendingAscensions > 0 ? Col("  ASCEND!", Gold) : "") +
-                   "\n" + r.Describe + "\n" + Col("Power " + Num.F(res.Power), Muted);
+                   "\n" + r.Describe + "\n" + Col("Power " + Num.F(res.Power), Muted) + "   " + Col(ContentLibrary.FitLabel(res.fit) + " fit", ContentLibrary.FitColor(res.fit)) + Col("  " + res.archetype, Muted);
         }
 
         // ---------------- menu ----------------
-        Vector2 menuScroll;
+        Vector2 menuScroll, phylScroll;
 
         void DrawMenu()
         {
@@ -232,43 +268,54 @@ namespace Necro
             GUI.Label(new Rect(0, 30, W, 80), "NECROMANCER", title);
             GUI.Label(new Rect(0, 105, W, 30), "Scavenge the dead. Stitch them together. Descend forever.", centered);
 
-            float x = W / 2 - 560;
-            float y = 160;
-            GUI.Label(new Rect(x, y, 500, 30), "Choose your school", h2);
-            y += 34;
-            foreach (School s in Enum.GetValues(typeof(School)))
+            // schools: a 4 x 2 grid across the top, the chosen one's starting kit underneath
+            float gx = 40, gw = W - 80;
+            float y = 145;
+            GUI.Label(new Rect(gx, y, 500, 30), "Choose your school", h2);
+            y += 32;
+            var schools = (School[])Enum.GetValues(typeof(School));
+            float cw = (gw - 3 * 10) / 4f, ch = 104;
+            for (int i = 0; i < schools.Length; i++)
             {
+                var s = schools[i];
                 bool on = gm.chosenSchool == s;
-                if (GUI.Button(new Rect(x, y, 540, 62), (on ? Col("> ", Gold) : "") + "<b>" + s + "</b>\n" + SchoolText(s), on ? tabOn : button))
-                { gm.chosenSchool = s; Changed(); }
-                y += 68;
+                var rect = new Rect(gx + (i % 4) * (cw + 10), y + (i / 4) * (ch + 8), cw, ch);
+                string txt = (on ? Col("> ", Gold) : "") + "<b>" + s + "</b>  " + Col(Schools.Tagline(s), on ? Gold : Muted) +
+                             "\n" + string.Join("\n", Schools.Rules(s).Select(x => "- " + x));
+                if (GUI.Button(rect, txt, on ? schoolOn : schoolOff)) { gm.chosenSchool = s; Changed(); }
             }
+            y += 2 * (ch + 8);
+            GUI.Label(new Rect(gx + 4, y, gw, 26), Col(gm.chosenSchool + ": ", Gold) + Schools.Kit(gm.chosenSchool), label);
+            y += 36;
 
-            y += 12;
+            float x = gx;
             GUI.Label(new Rect(x, y, 540, 30), "Records", h2);
-            y += 30;
             var m = gm.meta;
-            GUI.Label(new Rect(x, y, 540, 120),
+            GUI.Label(new Rect(x, y + 30, 540, 120),
                 "Deepest floor: " + m.bestFloor + "    Runs: " + m.totalRuns +
                 "\nCodex: " + m.CodexCount("species:") + " species, " + m.CodexCount("graft:") + " grafts, " + m.CodexCount("rune:") + " runes, " +
                 m.CodexCount("type:") + " undead types, " + m.CodexCount("synergy:") + " synergies discovered" +
                 (string.IsNullOrEmpty(m.lastRunSummary) ? "" : "\nLast run: " + m.lastRunSummary), wrap);
 
             float px = W / 2 + 20;
-            float py = 160;
-            GUI.Label(new Rect(px, py, 540, 30), "Phylactery (bring one soul, at your own risk)", h2);
-            py += 34;
+            float py = y;
+            GUI.Label(new Rect(px, py, 600, 30), "Phylactery (bring one soul, at your own risk)", h2);
+            py += 32;
+            var phyl = new Rect(px, py, W - px - 40, H - 170 - py);
             if (m.phylactery.Count == 0)
-                GUI.Label(new Rect(px, py, 540, 60), "Empty. At the end of a run you may seal one soul here. It can be brought into a future run, but if it is lost there, it is gone.", wrap);
+                GUI.Label(new Rect(px, py, phyl.width, 60), "Empty. At the end of a run you may seal one soul here. It can be brought into a future run, but if it is lost there, it is gone.", wrap);
+            GUILayout.BeginArea(phyl);
+            phylScroll = GUILayout.BeginScrollView(phylScroll);
             for (int i = 0; i < m.phylactery.Count; i++)
             {
                 var r = m.phylactery[i];
                 bool on = gm.chosenSoul == i;
                 string txt = "<b>" + r.name + "</b>  Soul Level " + r.soulLevel + "  " + r.Title + "\n" + r.runes.Count + " runes, " + r.enchants.Count + " enchants, " + r.kills + " kills, survived " + r.runsSurvived + " runs";
-                if (GUI.Button(new Rect(px, py, 540, 56), (on ? Col("> ", Gold) : "") + txt, on ? tabOn : button))
+                if (GUILayout.Button((on ? Col("> ", Gold) : "") + txt, on ? tabOn : button, GUILayout.Height(50)))
                 { gm.chosenSoul = on ? -1 : i; Changed(); }
-                py += 62;
             }
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
 
             if (GUI.Button(new Rect(W / 2 - 160, H - 140, 320, 70), "BEGIN DESCENT", bigButton))
             { gm.StartRun(); Changed(); }
@@ -310,24 +357,15 @@ namespace Necro
             return v;
         }
 
-        static string SchoolText(School s)
-        {
-            switch (s)
-            {
-                case School.Bonecaller: return "Skeletons cost half. +50% Bone from rendering. Extra Bone to start.";
-                case School.Plaguelord: return "Your first skeleton starts with the Plague enchant. Spare plague essence.";
-                case School.Soulbinder: return "Soul Level infusions cost 20% less. Extra essence to start.";
-                case School.Fleshweaver: return "Every undead has +2 Stability. Start with two random grafts.";
-            }
-            return "";
-        }
-
         const string HelpText =
             "<b>The loop</b>\nEach floor you pick a path: fights, graveyards, shrines, ossuaries, altars or the Bone Market. After it you visit the <b>Workbench</b>, then descend. Every 5th floor is a boss; every 10th a new biome. The run only ends when your necromancer dies.\n\n" +
             "<b>Fighting</b>\nBattles play themselves. You set each minion's <b>doctrine</b> (rules checked top to bottom), control speed, and cast spells: Corpse Explosion, Raise Fallen, Bone Shield and Rally. Enemies pick targets with a weighted roll, so luck matters.\n\n" +
             "<b>Command</b>\nEvery minion adds Command load. Over your Command, rules start failing; far over it, minions go berserk. Raise Command at the Workbench with Ichor, Rune of Leadership, and by killing bosses.\n\n" +
             "<b>Scavenging</b>\nAfter a fight, every corpse is a choice: <b>Take</b> it in the Bone Cart to raise or transmigrate into, <b>Harvest</b> its parts for grafts, <b>Render</b> it into Bone, Flesh, Ichor and elemental essence, or <b>Burn</b> it for soul essence. What you leave rots.\n\n" +
-            "<b>Crafting</b>\nAn undead is a corpse (species, grade, depth) + undead type + grafts + runes + enchants + quirks + soul level. Tags on every part unlock hidden synergies (try 3 Spirit, 3 Bone, 2 Big, Poison + Swarm...). Going over a body's Stability is allowed but may mutate it. An undead you no longer want can be <b>scrapped</b> (Scrap tab): half its raising cost and infused essence come back, part of its enchants' cost, and each graft or rune may survive.\n\n" +
+            "<b>Crafting</b>\nAn undead is a corpse (species, grade, depth) + undead type + grafts + runes + enchants + quirks + soul level. Tags on every part unlock hidden synergies (try 3 Spirit, 3 Bone, 2 Big, Poison + Swarm...). Going over a body's Stability is allowed but may mutate it. An undead you no longer want can be <b>scrapped</b> (Scrap tab): half its raising cost and infused essence come back, part of its enchants' cost, and each graft or rune may survive. Fallen undead can be scrapped too (Scrap next to Rebuild in the Fallen list), for much less: a fifth of their essence, a little of their enchants, a poor chance for each part, and the broken body at half value.\n\n" +
+            "<b>Species matter</b>\nEvery species has an archetype (how it fights: Assassins dash in and back off while poison works, Tanks draw attacks and hold the line, Flyers flank the back line, Swarmers surround, and so on), one or two innate perks, and its own feel for grafts: a spider has eight legs already, so leg grafts take at half strength, while an ogre's arms take x1.5. Some tags take better on some bodies (rats love Poison, ogres love Big). Each species also fits some undead types better than others: a Great fit gets more of the type's upsides and fewer of its downsides, a Poor fit the reverse. The Raise tab, corpse lines and the stat card show all of this; hover them for details. Enemies of a species fight the same way.\n\n" +
+            "<b>Schools</b>\nYour school changes the rules for the whole run: a skeleton horde, plague that recruits, mutation-lovers, soul feeders, corpse collectors, beast tamers, spirit callers or a warlord with a huge army. Each starts with its own legion.\n\n" +
+            "<b>Workbench tips</b>\nGraft, Rune and Enchant lists can be sorted (by name, socket, Stability, tag, or by what they would add to the selected undead), filtered by socket and tag, and searched. Every entry shows the change it would make in green and red. The legion and Bone Cart can be sorted too.\n\n" +
             "<b>Growth never caps</b>\nInfuse soul essence to raise Soul Level forever. Every 25 levels a minion ascends and picks a boon. Transmigrate a favourite soul into a better, deeper corpse to keep it competitive.\n\n" +
             "<b>Dread</b>\nDread rises the longer you fight and dig. It strengthens enemies and summons hunters that go for you, but improves corpse quality. It fades as you descend.\n\n" +
             "<b>Phylactery</b>\nWhen a run ends you may seal one soul. Deeper runs make it more likely to survive. Bring it into a later run, but if it dies for good there, it is lost.";
@@ -429,12 +467,12 @@ namespace Necro
             float sx = 250;
             GUI.enabled = b.CanCast(BattleManager.CostExplode) && b.corpses.Count > 0;
             if (GUI.Button(new Rect(sx, by, 220, 70), "<b>Corpse Explosion</b> (" + BattleManager.CostExplode + ")\nDetonates a field corpse. You lose its loot.", button)) b.CastCorpseExplosion();
-            GUI.enabled = b.CanCast(BattleManager.CostRaise) && b.corpses.Count > 0;
+            GUI.enabled = b.CanCast(BattleManager.CostRaise) && b.RaisableCorpses > 0;
             if (GUI.Button(new Rect(sx + 230, by, 220, 70), "<b>Raise Fallen</b> (" + BattleManager.CostRaise + ")\nA field corpse fights for you until the battle ends.", button)) b.CastRaiseFallen();
             GUI.enabled = b.CanCast(BattleManager.CostShield);
             if (GUI.Button(new Rect(sx + 460, by, 220, 70), "<b>Bone Shield</b> (" + BattleManager.CostShield + ")\nLegion takes 40% less damage for 6s.", button)) b.CastBoneShield();
             GUI.enabled = b.CanCast(BattleManager.CostRally);
-            if (GUI.Button(new Rect(sx + 690, by, 220, 70), "<b>Rally</b> (" + BattleManager.CostRally + ")\nRules never fail and +25% attack speed for 6s.", button)) b.CastRally();
+            if (GUI.Button(new Rect(sx + 690, by, 220, 70), "<b>Rally</b> (" + BattleManager.CostRally + ")\nRules never fail and +25% attack speed for " + b.RallyDuration.ToString("0") + "s.", button)) b.CastRally();
             GUI.enabled = true;
 
             float spx = W - 330;

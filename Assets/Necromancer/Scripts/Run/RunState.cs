@@ -34,7 +34,7 @@ namespace Necro
         public List<string> log = new List<string>();
         public float runTime;
 
-        public int CartCapacity => 8 + cartLevel * 3;
+        public int CartCapacity => 8 + cartLevel * 3 + (school == School.Gravewarden ? 4 : 0);
         public int CartUsed => cart.Sum(c => c.Weight);
         public bool CartFits(Corpse c) => CartUsed + c.Weight <= CartCapacity;
 
@@ -42,7 +42,7 @@ namespace Necro
         {
             get
             {
-                double c = Balance.BaseCommand + commandLevel * 2 + bonusCommand;
+                double c = Balance.BaseCommand + commandLevel * 2 + bonusCommand + (school == School.Warlord ? 6 : 0);
                 foreach (var r in legion)
                     if (r.runes.Contains("leadership")) c += 3;
                 return c;

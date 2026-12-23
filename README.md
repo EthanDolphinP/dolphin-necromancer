@@ -24,8 +24,11 @@ The scripts also work if you copy `Assets/Necromancer` into another Unity 2022.3
 - **Tags and synergies**: every part carries tags. Stack them to unlock hidden forms: Banshee (3 Spirit), Ossified (3 Bone), Abomination (3 Flesh), Feral (3 Beast), Pyre-born (2 Fire), Pestilent Swarm (Poison + Swarm), Skyborne (2 Flying), Titan (2 Big), Desecrated Saint, Tempest.
 - **Corpse quality**: Rotten, Fresh, Pristine, Heroic, Mythic, plus a depth strength multiplier. Deeper floors and higher Dread roll better bodies.
 - **Dread**: rises while you fight and dig. Strengthens enemies and summons hunters that go for the necromancer, but improves corpses. Fades as you descend.
+- **Species matter**: every species has an archetype that changes how it fights on either side (Brawler, Assassin, Skirmisher, Tank, Berserker, Swarmer, Artillery, Flyer, Support), innate perks with real combat effects (Venom Glands, Pack, Pack Hunter, Regenerator, Frost Hide, Fire Breath, Shriek, Grace and more), socket multipliers (a spider's leg grafts take at x0.5, an ogre's arm grafts at x1.5), tag affinities (rats x1.3 with Poison) and a Great/Good/Okay/Poor fit with each undead type. A good fit gets more of the type's upsides and fewer of its downsides.
 - **Scrapping**: break down an undead you no longer want to get back part of its raising cost, infused essence and enchants. Each graft and rune may survive.
-- **Meta-progression**: at the end of a run, seal one soul in the **Phylactery** (deeper runs make it more likely to survive the pull). Bring it into a later run at your own risk: if it is destroyed there, it is gone. The Codex records discovered species, parts, runes, types and synergies. Four starting schools: Bonecaller, Plaguelord, Soulbinder, Fleshweaver.
+- **Meta-progression**: at the end of a run, seal one soul in the **Phylactery** (deeper runs make it more likely to survive the pull). Bring it into a later run at your own risk: if it is destroyed there, it is gone. The Codex records discovered species, parts, runes, types and synergies.
+- **Eight starting schools**, each a rule change with its own starting legion: Bonecaller (skeleton horde, bone piles), Plaguelord (every hit poisons, the sick may join for good), Fleshsculptor (mutations are mostly good and make undead stronger), Soulbinder (cheap infusion, rich fusion, safer Phylactery), Gravewarden (rewards a varied legion, bigger cart, better corpses), Beastmaster (beasts and Beast parts stronger), Spiritcaller (Wraith and Lich from the start, Spirit counts double) and Warlord (huge Command, extra doctrine slot).
+- **Workbench quality of life**: grafts, runes and enchants can be sorted (name, socket, Stability, rarity, cost, tag, or by what they would add to the selected undead), filtered by socket and tag, and searched; each entry shows its stat change in green and red, including species multipliers. The legion and Bone Cart can be sorted, and the cart filtered by species. Hover tags, abilities, perks and corpses for explanations.
 
 Content count: 16 species, 7 undead types, 19 grafts, 11 runes, 6 enchants, 10 quirks, 9 mutations, 8 ascension boons, 10 synergies.
 
@@ -40,7 +43,7 @@ Assets/Necromancer/
   Scripts/Core/      Enums, StatModifier/StatSheet, Balance (every scaling curve), Num (big-number formatting)
   Scripts/Defs/      ScriptableObject definitions: SpeciesDef, UndeadTypeDef, GraftDef, RuneDef, EnchantDef, QuirkDef
   Scripts/Content/   ContentLibrary: all built-in content and the synergy list
-  Scripts/Run/       UndeadRecipe, StatResolver, RunState + MetaSave (save file), Crafting (all workbench verbs, enemies, map)
+  Scripts/Run/       UndeadRecipe, StatResolver, RunState + MetaSave (save file), Crafting (all workbench verbs, enemies, map), Schools
   Scripts/Combat/    BattleManager, Unit (AI, doctrines, abilities), Gfx (placeholder art), GoreFX
   Scripts/UI/        GameUI: every screen (immediate-mode GUI)
   Scripts/GameManager.cs, NecroBootstrap.cs
@@ -50,7 +53,7 @@ Assets/Necromancer/
 
 ## Adding content without code
 
-Right-click in the Project window > **Create > Necro > Graft** (or Species, Rune, Enchant, Quirk, Undead Type). Give it a unique `id`, fill in stats, tags and abilities, and save it in `Assets/Necromancer/Resources/Necro`. It joins the game on the next Play. An asset with the same id as a built-in one replaces it. To make a graft drop from a species, add its id to that species' Harvest Grafts list.
+Right-click in the Project window > **Create > Necro > Graft** (or Species, Rune, Enchant, Quirk, Undead Type). Give it a unique `id`, fill in stats, tags and abilities (for a species also its archetype, perks, socket multipliers, tag affinities and type fits), and save it in `Assets/Necromancer/Resources/Necro`. It joins the game on the next Play. An asset with the same id as a built-in one replaces it. To make a graft drop from a species, add its id to that species' Harvest Grafts list.
 
 ## Tuning
 
