@@ -4,7 +4,7 @@ namespace Necro
 {
     /// <summary>
     /// Writes any frame that takes longer than a quarter second to the player log
-    /// (AppData/LocalLow/Ethan/Necromancer/Player.log), with the screen it happened on,
+    /// (AppData/LocalLow/Ethan/Dolphin Necromancer/Player.log), with the screen it happened on,
     /// so a freeze seen in play can be traced afterwards.
     /// </summary>
     public class HitchLog : MonoBehaviour

@@ -1,14 +1,18 @@
-# Necromancer (base game)
+# Dolphin Necromancer
 
 A 2D roguelike about scavenging corpses and stitching them into an ever-growing undead legion. Built from the crafting brainstorm: every system in the phase plan is in, plus the run loop around it.
 
-## Open and play
+## Download
+
+Get **DolphinNecromancer-Windows.zip** from the [latest release](https://github.com/EthanDolphinP/dolphin-necromancer/releases/latest), unzip it and run `DolphinNecromancer.exe`. Windows may warn that the app is unsigned: click **More info**, then **Run anyway**. A save from when the game was called Necromancer is copied over the first time you start it.
+
+## Open in Unity
 
 1. Open Unity Hub, choose **Add > Add project from disk**, and pick this `NecromancerGame` folder. It is set to Unity **2022.3.49f1** (the version your other project uses).
-2. The first time it opens, the project creates and opens `Assets/Necromancer/Scenes/Necromancer.unity` for you. If it doesn't, use the menu **Necromancer > Create Game Scene**.
+2. The first time it opens, the project creates and opens `Assets/Necromancer/Scenes/Necromancer.unity` for you. If it doesn't, use the menu **Dolphin Necromancer > Create Game Scene**.
 3. Press **Play**. Everything (camera, UI, battles, art) is built at runtime, so there are no prefabs to wire up.
 
-Extra menu items: **Necromancer > Open Game Scene** and **Necromancer > Delete Save** (clears the Phylactery and Codex).
+Extra menu items: **Dolphin Necromancer > Open Game Scene** and **Dolphin Necromancer > Delete Save** (clears the Phylactery and Codex).
 
 The scripts also work if you copy `Assets/Necromancer` into another Unity 2022.3 project.
 
@@ -34,7 +38,7 @@ Content count: 16 species, 7 undead types, 19 grafts, 11 runes, 6 enchants, 10 q
 
 ## Asset Store packs (not included)
 
-The Windows release uses art, music and sound from Asset Store packs: Bloodlines UI, Dreamcore Music, Leohpaz sound effects, Blood Decals and Effects, Gabriel Aguiar's Free Quick Effects and MicroVerse terrain textures. Their licences don't allow sharing the source files, so they are left out of this repository. Without them the game still runs from source, with the original placeholder look and no audio. If you own the packs, import them and run **Necromancer > Build Windows .exe**: `Editor/NecroAssetsSetup.cs` hooks them up automatically.
+The Windows release uses art, music and sound from Asset Store packs: Bloodlines UI, Dreamcore Music, Leohpaz sound effects, Blood Decals and Effects, Gabriel Aguiar's Free Quick Effects and MicroVerse terrain textures. Their licences don't allow sharing the source files, so they are left out of this repository. Without them the game still runs from source, with the original placeholder look and no audio. If you own the packs, import them and run **Dolphin Necromancer > Build Windows .exe**: `Editor/NecroAssetsSetup.cs` hooks them up automatically.
 
 ## Where things live
 

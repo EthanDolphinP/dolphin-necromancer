@@ -8,7 +8,7 @@ namespace Necro.EditorTools
 {
     /// <summary>
     /// Fills Resources/NecroAssets.asset from the Asset Store packs in this project and sets their import
-    /// settings (streamed music, repeating ground textures, crisp UI). Run from Necromancer > Auto-assign Assets;
+    /// settings (streamed music, repeating ground textures, crisp UI). Run from Dolphin Necromancer > Auto-assign Assets;
     /// the Windows build runs it too. Missing packs simply leave fields empty, and the game falls back to placeholders.
     /// </summary>
     public static class NecroAssetsSetup
@@ -22,10 +22,10 @@ namespace Necro.EditorTools
         const string Ui = "Assets/Alebardium/Bloodlines UI/";
         const string Ground = "Assets/MicroVerse-Extras/Terrain Textures/Textures/";
 
-        [MenuItem("Necromancer/Auto-assign Assets (fill empty slots)")]
+        [MenuItem("Dolphin Necromancer/Auto-assign Assets (fill empty slots)")]
         public static void FillMissing() => Run(false);
 
-        [MenuItem("Necromancer/Auto-assign Assets (reset everything)")]
+        [MenuItem("Dolphin Necromancer/Auto-assign Assets (reset everything)")]
         public static void ResetAll() => Run(true);
 
         /// <summary>Creates the asset if needed and assigns pack assets. force=false only fills empty slots, keeping manual edits.</summary>
@@ -227,7 +227,7 @@ namespace Necro.EditorTools
         /// moments, next to a unit-sized circle, plus the biome grounds. PNGs go to Logs/NecroPreview.
         /// Batch: -executeMethod Necro.EditorTools.NecroAssetsSetup.RenderPreviews
         /// </summary>
-        [MenuItem("Necromancer/Render FX Previews")]
+        [MenuItem("Dolphin Necromancer/Render FX Previews")]
         public static void RenderPreviews()
         {
             var a = Run(false);
@@ -301,7 +301,7 @@ namespace Necro.EditorTools
         }
 
         /// <summary>Every effect prefab in the packs at scale 0.5: top row as authored, bottom row turned to face the camera.</summary>
-        [MenuItem("Necromancer/Render Pack Effect Catalogue")]
+        [MenuItem("Dolphin Necromancer/Render Pack Effect Catalogue")]
         public static void RenderPackPreviews()
         {
             string outDir = Path.GetFullPath("Logs/NecroPreview/pack");

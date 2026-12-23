@@ -265,7 +265,7 @@ namespace Necro
         void DrawMenu()
         {
             GUI.Box(new Rect(0, 0, W, H), "", panel);
-            GUI.Label(new Rect(0, 30, W, 80), "NECROMANCER", title);
+            GUI.Label(new Rect(0, 30, W, 80), "DOLPHIN NECROMANCER", title);
             GUI.Label(new Rect(0, 105, W, 30), "Scavenge the dead. Stitch them together. Descend forever.", centered);
 
             // schools: a 4 x 2 grid across the top, the chosen one's starting kit underneath

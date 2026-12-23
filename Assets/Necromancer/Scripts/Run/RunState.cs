@@ -113,9 +113,26 @@ namespace Necro
                 // scripted test runs (-necroShot <folder>) keep their own save so they never touch the player's
                 var args = Environment.GetCommandLineArgs();
                 int i = Array.IndexOf(args, "-necroShot");
-                string dir = i >= 0 && i < args.Length - 1 ? args[i + 1] : Application.persistentDataPath;
+                bool test = i >= 0 && i < args.Length - 1;
+                string dir = test ? args[i + 1] : Application.persistentDataPath;
                 Directory.CreateDirectory(dir);
-                return pathFile = Path.Combine(dir, "necro_meta.json");
+                pathFile = Path.Combine(dir, "necro_meta.json");
+                // the game was called "Necromancer" before v0.4: carry that save over once (copied, the old file stays).
+                // Test runs only migrate from a folder given with -necroOldSave <folder>.
+                int o = Array.IndexOf(args, "-necroOldSave");
+                string oldDir = o >= 0 && o < args.Length - 1 ? args[o + 1]
+                    : test ? null : Path.Combine(Path.GetDirectoryName(Application.persistentDataPath) ?? "", "Necromancer");
+                try
+                {
+                    string oldFile = oldDir == null ? null : Path.Combine(oldDir, "necro_meta.json");
+                    if (oldFile != null && !File.Exists(pathFile) && File.Exists(oldFile) && Path.GetFullPath(oldFile) != Path.GetFullPath(pathFile))
+                    {
+                        File.Copy(oldFile, pathFile);
+                        Debug.Log("Necro: copied the save from " + oldFile);
+                    }
+                }
+                catch (Exception e) { Debug.LogWarning("Necro: could not copy the old save. " + e.Message); }
+                return pathFile;
             }
         }
 

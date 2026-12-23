@@ -278,6 +278,16 @@ namespace Necro
         {
             Directory.CreateDirectory(dir);
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-necroFallen") >= 0) { yield return FallenTest(); yield break; }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-necroMenuOnly") >= 0)
+            {
+                yield return new WaitForSecondsRealtime(2.5f);
+                var m = GameManager.I.meta;
+                Debug.Log("NecroAutoShot: product " + Application.productName + ", phylactery: " + string.Join(", ", m.phylactery.Select(r => r.name)) + ", best floor " + m.bestFloor + ", runs " + m.totalRuns + ", codex " + m.codex.Count);
+                yield return Snap("menu");
+                Debug.Log("NecroAutoShot done");
+                Application.Quit();
+                yield break;
+            }
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-necroSpecies") >= 0) { yield return SpeciesTest(); yield break; }
             var gm = GameManager.I;
             yield return new WaitForSecondsRealtime(2.5f);

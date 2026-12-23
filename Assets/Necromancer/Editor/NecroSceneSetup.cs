@@ -20,7 +20,7 @@ namespace Necro.EditorTools
                 if (File.Exists(ScenePath)) return;
                 var active = EditorSceneManager.GetActiveScene();
                 if (string.IsNullOrEmpty(active.path) && !active.isDirty) CreateScene();
-                else Debug.Log("Necromancer: use the menu Necromancer > Create Game Scene to set up the game scene.");
+                else Debug.Log("Necromancer: use the menu Dolphin Necromancer > Create Game Scene to set up the game scene.");
             };
         }
 
@@ -29,17 +29,17 @@ namespace Necro.EditorTools
             if (!File.Exists(ScenePath)) CreateScene();
         }
 
-        [MenuItem("Necromancer/Create Game Scene")]
+        [MenuItem("Dolphin Necromancer/Create Game Scene")]
         public static void CreateSceneMenu() => CreateScene();
 
-        [MenuItem("Necromancer/Open Game Scene")]
+        [MenuItem("Dolphin Necromancer/Open Game Scene")]
         public static void OpenScene()
         {
             if (!File.Exists(ScenePath)) { CreateScene(); return; }
             if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) EditorSceneManager.OpenScene(ScenePath);
         }
 
-        [MenuItem("Necromancer/Delete Save (Phylactery and Codex)")]
+        [MenuItem("Dolphin Necromancer/Delete Save (Phylactery and Codex)")]
         public static void DeleteSave()
         {
             var p = Path.Combine(Application.persistentDataPath, "necro_meta.json");

@@ -5,10 +5,10 @@ namespace Necro
 {
     /// <summary>
     /// Every imported art and audio asset the game uses, in one place. Lives at Resources/NecroAssets.asset
-    /// and is filled by Necromancer > Auto-assign Assets (also run before each build).
+    /// and is filled by Dolphin Necromancer > Auto-assign Assets (also run before each build).
     /// Every field is optional: anything left empty falls back to the procedural placeholders.
     /// </summary>
-    [CreateAssetMenu(menuName = "Necromancer/Assets", fileName = "NecroAssets")]
+    [CreateAssetMenu(menuName = "Dolphin Necromancer/Assets", fileName = "NecroAssets")]
     public class NecroAssets : ScriptableObject
     {
         /// <summary>A particle effect prefab plus how to fit it into the 2D, top-down view.</summary>

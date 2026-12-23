@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 namespace Necro
 {
     /// <summary>
-    /// Put this on an empty GameObject (the editor menu Necromancer > Create Game Scene does it for you).
+    /// Put this on an empty GameObject (the editor menu Dolphin Necromancer > Create Game Scene does it for you).
     /// Everything else (camera, UI, battles) is created at runtime.
     /// </summary>
     public class NecroBootstrap : MonoBehaviour
